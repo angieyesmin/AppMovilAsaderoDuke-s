@@ -1,12 +1,20 @@
 import express = require("express");
 
+import {
+    listarPromociones,
+    detallePromocion
+} from "../controllers/promocion.controller";
+
 const router = express.Router();
 
-// Obtener todas las promociones
-router.get("/", (req, res) => {
-    res.json({
-        mensaje: "Ruta de promociones funcionando"
-    });
-});
+// ==========================================
+// RUTAS DE PROMOCIONES
+// ==========================================
+
+// Obtener todas las promociones activas.
+router.get("/", listarPromociones);
+
+// Obtener una promoción específica.
+router.get("/:id", detallePromocion);
 
 export default router;
