@@ -1,12 +1,20 @@
 import express = require("express");
 
+import {
+    listarProductos,
+    detalleProducto
+} from "../controllers/producto.controller";
+
 const router = express.Router();
 
-// Obtener todos los productos
-router.get("/", (req, res) => {
-    res.json({
-        mensaje: "Ruta de productos funcionando"
-    });
-});
+// ==========================================
+// RUTAS DE PRODUCTOS
+// ==========================================
+
+// Obtener todos los productos.
+router.get("/", listarProductos);
+
+// Obtener un producto específico.
+router.get("/:id", detalleProducto);
 
 export default router;
