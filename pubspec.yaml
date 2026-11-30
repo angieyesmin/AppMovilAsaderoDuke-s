@@ -38,3 +38,6 @@ flutter:
   assets:
     - assets/logo.png
     - assets/images/
+    - assets/images/platillos/
+    - assets/images/guarniciones/
+    - assets/images/bebidas/

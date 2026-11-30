@@ -1453,6 +1453,14 @@ class _DishImage extends StatelessWidget {
     required this.dish,
   });
 
+  static const Map<int, String> _localImagesByProductId = {
+    1: 'assets/images/platillos/pollo_doble.png',
+    2: 'assets/images/platillos/costillas-medio.png',
+    3: 'assets/images/platillos/costillas-plus.png',
+    15: 'assets/images/platillos/pollo-plus.png',
+    16: 'assets/images/platillos/pollo-medio.png',
+  };
+
   final MenuItem dish;
 
   bool get _isChicken =>
@@ -1490,7 +1498,11 @@ class _DishImage extends StatelessWidget {
   }
 
   Widget _buildProductImage() {
-    final imageUrl = dish.imageUrl?.trim() ?? '';
+    final storedImageUrl = dish.imageUrl?.trim();
+    final imageUrl = storedImageUrl != null &&
+            storedImageUrl.isNotEmpty
+        ? storedImageUrl
+        : _localImagesByProductId[dish.idProducto] ?? '';
 
     if (imageUrl.isEmpty) {
       return _placeholder();
