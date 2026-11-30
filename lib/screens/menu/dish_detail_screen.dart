@@ -1,4 +1,4 @@
-
+import 'package:app_asadero_dukes/services/menu_service.dart';
 import 'package:flutter/material.dart';
 import 'package:app_asadero_dukes/models/menu_item.dart';
 import 'package:app_asadero_dukes/widgets/app_bottom_navigation.dart';
@@ -138,7 +138,27 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
     super.dispose();
   }
 
-  void _addOrder() {
+  bool _validando = false;
+
+  Future<void> _addOrder() async {
+    if (_validando) return;
+    setState(() => _validando = true);
+    try {
+      final actual = await MenuService.obtenerProductoPorId(widget.dish.idProducto);
+      final categorias = await MenuService.obtenerCategorias();
+      if (!categorias.any((c) => c.idCategoria == actual.idCategoria)) {
+        throw Exception('La categoría ya no está disponible.');
+      }
+      if (actual.price != widget.dish.price) {
+        throw Exception('El precio cambió. Regresa al catálogo y selecciona nuevamente.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage(error.toString());
+      return;
+    } finally {
+      if (mounted) setState(() => _validando = false);
+    }
+    if (!mounted) return;
     Navigator.of(context).pop(
       CustomizedDishOrder(
         dish: widget.dish,
@@ -1098,7 +1118,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             child: SizedBox(
               height: 40,
               child: ElevatedButton.icon(
-                onPressed: _addOrder,
+                onPressed: _validando || !widget.dish.activo ? null : _addOrder,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _red,
                   foregroundColor: Colors.white,
