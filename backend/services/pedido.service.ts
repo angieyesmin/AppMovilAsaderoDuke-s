@@ -59,8 +59,8 @@ export const crearPedido = async (datos: DatosPedido) => {
                  INNER JOIN public.categorias c
                     ON p.id_categoria = c.id_categoria
                  WHERE p.id_producto = $1
-                 AND p.activo = TRUE
-                 AND c.estado = 'Activo'`,
+                 AND p.disponible = TRUE
+                 AND c.estado = TRUE`,
                 [item.id_producto]
             );
 

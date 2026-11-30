@@ -21,6 +21,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       portion: '1/2 Litro',
       category: 'Frijoles & Arroz',
       icon: Icons.soup_kitchen_rounded,
+      imagePath: 'assets/images/guarniciones/frijoles-charros-refritos.png',
     ),
     _SideDish(
       name: 'Arroz Rojo Estilo Mexicano',
@@ -29,6 +30,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       portion: '1/2 Litro',
       category: 'Frijoles & Arroz',
       icon: Icons.rice_bowl_rounded,
+      imagePath: 'assets/images/guarniciones/arroz-estilo-mexicano.png',
     ),
     _SideDish(
       name: 'Tortillas de Maíz Calientitas',
@@ -37,6 +39,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       portion: '1/2 Kg',
       category: 'Tortillas',
       icon: Icons.breakfast_dining_rounded,
+      imagePath: 'assets/images/guarniciones/tortillas-calientitas.png',
     ),
   ];
   static const List<String> _filters = [
@@ -405,10 +408,13 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _FoodIllustration(
+              _FoodIllustration(
                 icon: Icons.local_dining_rounded,
                 label: '10 oz',
                 color: Color(0xFF77834A),
+                imagePath: _selectedSalsa == 'Roja Tatemada'
+                    ? 'assets/images/guarniciones/salsa-tatemada-roja.png'
+                    : 'assets/images/guarniciones/salsa-tatemada-verde.png',
               ),
               const SizedBox(width: 12),
               const Expanded(
@@ -654,6 +660,7 @@ class _DishCard extends StatelessWidget {
             icon: dish.icon,
             label: dish.portion,
             color: const Color(0xFF9B694B),
+            imagePath: dish.imagePath,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -733,10 +740,12 @@ class _FoodIllustration extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.color,
+    this.imagePath,
   });
   final IconData icon;
   final String label;
   final Color color;
+  final String? imagePath;
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -750,7 +759,15 @@ class _FoodIllustration extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Center(child: Icon(icon, color: color, size: 48)),
+          if (imagePath == null)
+            Center(child: Icon(icon, color: color, size: 48))
+          else
+            Image.asset(
+              imagePath!,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) =>
+                  Center(child: Icon(icon, color: color, size: 48)),
+            ),
           Positioned(
             bottom: 0,
             left: 0,
@@ -782,6 +799,7 @@ class _SideDish {
     required this.portion,
     required this.category,
     required this.icon,
+    required this.imagePath,
   });
   final String name;
   final String description;
@@ -789,6 +807,7 @@ class _SideDish {
   final String portion;
   final String category;
   final IconData icon;
+  final String imagePath;
 }
 class _CartEntry {
   const _CartEntry({

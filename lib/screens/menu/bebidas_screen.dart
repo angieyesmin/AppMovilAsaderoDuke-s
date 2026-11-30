@@ -541,6 +541,29 @@ class _BeverageCard extends StatelessWidget {
   final String? selectedVariant;
   final ValueChanged<String> onVariantSelected;
   final VoidCallback onAdd;
+
+  String? get _imagePath {
+    if (beverage.name == 'Refresco Familiar 1.35 Litros') {
+      return switch (selectedVariant) {
+        'Coca-Cola' => 'assets/images/bebidas/coca-1.35.png',
+        'Mundet' => 'assets/images/bebidas/mundet-1.35lt.webp',
+        'Fanta' => 'assets/images/bebidas/fanta-1.35lt.webp',
+        _ => null,
+      };
+    }
+
+    if (beverage.name == 'Refresco de Vidrio (500 ml)' &&
+        selectedVariant == 'Coca-Cola Vidrio') {
+      return 'assets/images/bebidas/coca-vidrio.webp';
+    }
+
+    return const {
+      'Coca-Cola 2.5 Litros': 'assets/images/bebidas/coca-2.5.png',
+      'Coca-Cola Latón (460 ml)': 'assets/images/bebidas/coca-lata.png',
+      'Té Arizona 460 ml': 'assets/images/bebidas/te-arizona.png',
+    }[beverage.name];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -603,7 +626,17 @@ class _BeverageCard extends StatelessWidget {
                   color: const Color(0xFFFFF3ED),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(beverage.icon, color: _red, size: 29),
+                child: _imagePath == null
+                    ? Icon(beverage.icon, color: _red, size: 29)
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          _imagePath!,
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Icon(beverage.icon, color: _red, size: 29),
+                        ),
+                      ),
               ),
             ],
           ),
