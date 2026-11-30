@@ -1,3 +1,5 @@
+import 'dart:async';
+
 
 import 'package:flutter/material.dart';
 
@@ -34,46 +36,59 @@ class _MisPedidosScreenState
 
   String? _error;
 
+  Timer? _temporizador;
+  bool _consultando = false;
+  bool _datosCargados = false;
+
   @override
   void initState() {
     super.initState();
-    _cargarPedidos();
+    unawaited(_cargarPedidos());
+    _temporizador = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_cargarPedidos(automatica: true));
+      }
+    });
   }
 
-  // ==========================================
-  // CONSULTAR PEDIDOS DESDE EL BACKEND
-  // ==========================================
+  @override
+  void dispose() {
+    _temporizador?.cancel();
+    super.dispose();
+  }
 
-  Future<void> _cargarPedidos() async {
-
-    setState(() {
-      _cargando = true;
-      _error = null;
-    });
-
+  Future<void> _cargarPedidos({bool automatica = false}) async {
+    if (!mounted || _consultando) return;
+    _consultando = true;
+    if (!_datosCargados && !automatica) {
+      setState(() {
+        _cargando = true;
+        _error = null;
+      });
+    }
     try {
-
-      final pedidos =
-          await PedidoService.obtenerPedidos();
-
+      final pedidos = await PedidoService.obtenerPedidos();
       if (!mounted) return;
-
       setState(() {
         _pedidos = pedidos;
+        _datosCargados = true;
         _cargando = false;
+        _error = null;
       });
-
     } catch (error) {
-
       if (!mounted) return;
-
+      final mensaje = error.toString().replaceFirst('Exception: ', '');
       setState(() {
         _cargando = false;
-        _error = error.toString().replaceFirst(
-          'Exception: ',
-          '',
-        );
+        if (!_datosCargados) _error = mensaje;
       });
+      if (!automatica && _datosCargados) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(mensaje)),
+        );
+      }
+    } finally {
+      _consultando = false;
     }
   }
 
@@ -735,25 +750,54 @@ class _DetallePedidoScreenState
   static const Color _brown = Color(0xFF3F2B24);
   static const Color _muted = Color(0xFF8A756D);
 
-  late Future<Pedido> _pedidoFuture;
+  Timer? _temporizador;
+  Pedido? _pedido;
+  String? _errorDetalle;
+  bool _consultando = false;
 
   @override
   void initState() {
     super.initState();
-    _pedidoFuture =
-        PedidoService.obtenerPedidoPorId(
-      widget.idPedido,
-    );
+    unawaited(_recargar());
+    _temporizador = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_recargar(automatica: true));
+      }
+    });
   }
 
-  void _recargar() {
+  @override
+  void dispose() {
+    _temporizador?.cancel();
+    super.dispose();
+  }
 
-    setState(() {
-      _pedidoFuture =
-          PedidoService.obtenerPedidoPorId(
-        widget.idPedido,
-      );
-    });
+  Future<void> _recargar({bool automatica = false}) async {
+    if (!mounted || _consultando) return;
+    _consultando = true;
+    if (_pedido == null && !automatica) {
+      setState(() => _errorDetalle = null);
+    }
+    try {
+      final pedido = await PedidoService.obtenerPedidoPorId(widget.idPedido);
+      if (!mounted) return;
+      setState(() {
+        _pedido = pedido;
+        _errorDetalle = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final mensaje = error.toString().replaceFirst('Exception: ', '');
+      if (_pedido == null) {
+        setState(() => _errorDetalle = mensaje);
+      } else if (!automatica) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(mensaje)),
+        );
+      }
+    } finally {
+      _consultando = false;
+    }
   }
 
   @override
@@ -786,14 +830,10 @@ class _DetallePedidoScreenState
         ],
       ),
 
-      body: FutureBuilder<Pedido>(
+      body: Builder(
+        builder: (context) {
 
-        future: _pedidoFuture,
-
-        builder: (context, snapshot) {
-
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
+          if (_pedido == null && _errorDetalle == null) {
 
             return const Center(
               child: CircularProgressIndicator(
@@ -802,7 +842,7 @@ class _DetallePedidoScreenState
             );
           }
 
-          if (snapshot.hasError || !snapshot.hasData) {
+          if (_pedido == null) {
 
             return Center(
 
@@ -825,7 +865,7 @@ class _DetallePedidoScreenState
                     const SizedBox(height: 15),
 
                     Text(
-                      snapshot.error?.toString() ??
+                      _errorDetalle ??
                           'No se encontró el pedido.',
                       textAlign: TextAlign.center,
                     ),
@@ -846,7 +886,7 @@ class _DetallePedidoScreenState
             );
           }
 
-          final pedido = snapshot.data!;
+          final pedido = _pedido!;
 
           return _buildDetalle(pedido);
         },
