@@ -12,16 +12,26 @@ class MenuService {
       '/api/categorias',
     );
 
-    if (data is! List) {
+    dynamic categorias;
+
+    if (data is List) {
+      categorias = data;
+    } else if (data is Map) {
+      categorias = data['categorias'];
+    }
+
+    if (categorias is! List) {
       throw Exception(
         'Respuesta inválida al obtener las categorías.',
       );
     }
 
-    return data.map<Categoria>((item) {
+    return categorias.map<Categoria>((item) {
       return Categoria.fromJson(
         Map<String, dynamic>.from(item as Map),
       );
+    }).where((categoria) {
+      return categoria.estado == 'Activo';
     }).toList();
   }
 
@@ -34,23 +44,47 @@ class MenuService {
   }) async {
     String endpoint = '/api/productos';
 
-    // Filtrar productos por categoría.
     if (idCategoria != null) {
       endpoint += '?categoria=$idCategoria';
     }
 
     final data = await ApiService.get(endpoint);
 
-    if (data is! List) {
+    dynamic productos;
+
+    if (data is List) {
+      productos = data;
+    } else if (data is Map) {
+      productos = data['productos'];
+    }
+
+    if (productos is! List) {
       throw Exception(
         'Respuesta inválida al obtener los productos.',
       );
     }
 
-    return data.map<MenuItem>((item) {
+    final lista = productos.map<MenuItem>((item) {
       return MenuItem.fromJson(
         Map<String, dynamic>.from(item as Map),
       );
+    }).toList();
+
+    // Mostrar únicamente productos activos.
+    // Filtrar por categoría aunque el backend
+    // todavía no aplique ese filtro.
+
+    return lista.where((producto) {
+      if (!producto.activo) {
+        return false;
+      }
+
+      if (idCategoria != null &&
+          producto.idCategoria != idCategoria) {
+        return false;
+      }
+
+      return true;
     }).toList();
   }
 
@@ -65,13 +99,33 @@ class MenuService {
       '/api/productos/$idProducto',
     );
 
-    if (data is! Map<String, dynamic>) {
+    dynamic producto;
+
+    if (data is Map) {
+      if (data.containsKey('producto')) {
+        producto = data['producto'];
+      } else {
+        producto = data;
+      }
+    }
+
+    if (producto is! Map) {
       throw Exception(
         'Respuesta inválida al consultar el producto.',
       );
     }
 
-    return MenuItem.fromJson(data);
+    final resultado = MenuItem.fromJson(
+      Map<String, dynamic>.from(producto),
+    );
+
+    if (!resultado.activo) {
+      throw Exception(
+        'Este producto ya no está disponible.',
+      );
+    }
+
+    return resultado;
   }
 
   // ==========================================
@@ -123,8 +177,12 @@ class MenuService {
   // ==========================================
 
   static Future<List<MenuItem>> obtenerMarinados() {
-    return obtenerProductosPorCategoria(
-      'Marinados de la Casa',
+    // La categoría 3 corresponde a los marinados.
+    // No aparece en el menú principal, pero se
+    // utiliza para personalizar los pedidos.
+
+    return obtenerProductos(
+      idCategoria: 3,
     );
   }
 
