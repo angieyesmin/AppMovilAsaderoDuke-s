@@ -1453,14 +1453,6 @@ class _DishImage extends StatelessWidget {
     required this.dish,
   });
 
-  static const Map<int, String> _localImagesByProductId = {
-    1: 'assets/images/platillos/pollo_doble.png',
-    2: 'assets/images/platillos/costillas-medio.png',
-    3: 'assets/images/platillos/costillas-plus.png',
-    15: 'assets/images/platillos/pollo-plus.png',
-    16: 'assets/images/platillos/pollo-medio.png',
-  };
-
   final MenuItem dish;
 
   bool get _isChicken =>
@@ -1497,18 +1489,23 @@ class _DishImage extends StatelessWidget {
     );
   }
 
+  
   Widget _buildProductImage() {
-    final storedImageUrl = dish.imageUrl?.trim();
-    final imageUrl = storedImageUrl != null &&
-            storedImageUrl.isNotEmpty
-        ? storedImageUrl
-        : _localImagesByProductId[dish.idProducto] ?? '';
+    final imageUrl = (dish.imageUrl ?? '')
+        .trim()
+        .replaceAll('\\', '/');
 
+    // Verificar la dirección recibida del backend.
+    debugPrint(
+      'Producto: ${dish.name} | Imagen: $imageUrl',
+    );
+
+    // Producto sin imagen.
     if (imageUrl.isEmpty) {
       return _placeholder();
     }
 
-    // Imagen almacenada en assets de Flutter.
+    // Imagen local de Flutter.
     if (imageUrl.startsWith('assets/')) {
       return Image.asset(
         imageUrl,
@@ -1516,12 +1513,18 @@ class _DishImage extends StatelessWidget {
         height: 98,
         fit: BoxFit.cover,
         errorBuilder: (context, error, stackTrace) {
+          debugPrint(
+            'Error al cargar imagen local: $imageUrl',
+          );
+
+          debugPrint('Detalle del error: $error');
+
           return _placeholder();
         },
       );
     }
 
-    // Imagen almacenada en un servidor.
+    // Imagen externa de un servidor.
     if (imageUrl.startsWith('http://') ||
         imageUrl.startsWith('https://')) {
       return Image.network(
@@ -1530,6 +1533,12 @@ class _DishImage extends StatelessWidget {
         height: 98,
         fit: BoxFit.cover,
         errorBuilder: (context, error, stackTrace) {
+          debugPrint(
+            'Error al cargar imagen externa: $imageUrl',
+          );
+
+          debugPrint('Detalle del error: $error');
+
           return _placeholder();
         },
         loadingBuilder: (
@@ -1546,8 +1555,11 @@ class _DishImage extends StatelessWidget {
       );
     }
 
+    debugPrint('Dirección de imagen inválida: $imageUrl');
+
     return _placeholder();
   }
+
 
   @override
   Widget build(BuildContext context) {
