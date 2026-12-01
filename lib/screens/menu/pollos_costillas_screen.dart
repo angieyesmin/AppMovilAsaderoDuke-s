@@ -1,4 +1,4 @@
-
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:app_asadero_dukes/config/routes.dart';
 import 'package:app_asadero_dukes/models/menu_item.dart';
@@ -27,6 +27,9 @@ class _PollosCostillasScreenState
   // Productos obtenidos desde PostgreSQL.
   List<MenuItem> _platillos = [];
 
+  Timer? _timer;
+  bool _consultando = false;
+  bool _confirmando = false;
   bool _cargando = true;
   String? _error;
 
@@ -44,38 +47,52 @@ class _PollosCostillasScreenState
   void initState() {
     super.initState();
     _cargarProductos();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted) _cargarProductos(silencioso: true);
+    });
   }
 
-  // Obtener productos desde el backend.
-  Future<void> _cargarProductos() async {
-    setState(() {
-      _cargando = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
+  Future<void> _cargarProductos({bool silencioso = false}) async {
+    if (!mounted || _consultando) return;
+    _consultando = true;
+    if (!silencioso) {
+      setState(() { _cargando = true; _error = null; });
+    }
     try {
-      final productos = await MenuService.obtenerProductos();
-
-      final platillos = productos.where((producto) {
-        return producto.activo &&
-            (producto.idCategoria == 1 ||
-                producto.idCategoria == 2);
-      }).toList();
-
+      final categorias = await MenuService.obtenerCategorias();
+      final ids = categorias.map((c) => c.idCategoria).toSet();
+      final productos = await MenuService.obtenerProductos(incluirInactivos: true);
       if (!mounted) return;
-
       setState(() {
-        _platillos = platillos;
+        _platillos = productos.where((p) => ids.contains(p.idCategoria) &&
+            (p.idCategoria == 1 || p.idCategoria == 2)).toList();
+        _error = null;
         _cargando = false;
       });
     } catch (error) {
       if (!mounted) return;
-
-      setState(() {
-        _error = error.toString();
-        _cargando = false;
-      });
+      setState(() { _error = error.toString(); _cargando = false; });
+    } finally {
+      _consultando = false;
     }
+  }
+
+  Future<MenuItem> _validarProducto(MenuItem dish) async {
+    final actual = await MenuService.obtenerProductoPorId(dish.idProducto);
+    final categorias = await MenuService.obtenerCategorias();
+    if (!categorias.any((c) => c.idCategoria == actual.idCategoria)) {
+      throw Exception('La categoría ya no está disponible.');
+    }
+    if (actual.price != dish.price) {
+      throw Exception('El precio cambió. Elimina el producto del carrito y vuelve a seleccionarlo.');
+    }
+    return actual;
   }
 
   // Cantidad total de productos del carrito.
@@ -121,6 +138,7 @@ class _PollosCostillasScreenState
 
   // Abrir pantalla de personalización.
   Future<void> _openDishDetails(MenuItem dish) async {
+    if (!dish.activo) { _showMessage('Producto agotado.'); return; }
     final order = await Navigator.of(context)
         .push<CustomizedDishOrder>(
       MaterialPageRoute(
@@ -157,7 +175,14 @@ class _PollosCostillasScreenState
     );
   }
 
-  void _addOrderToCart(CustomizedDishOrder order) {
+  Future<void> _addOrderToCart(CustomizedDishOrder order) async {
+    try {
+      await _validarProducto(order.dish);
+    } catch (error) {
+      if (mounted) _showMessage(error.toString());
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _cartOrders.add(order);
     });
@@ -179,10 +204,23 @@ class _PollosCostillasScreenState
       return;
     }
 
+    if (_confirmando) return;
+    _confirmando = true;
     final pedidos = List<CustomizedDishOrder>.of(
       _cartOrders,
     );
 
+    try {
+      for (final pedido in pedidos) {
+        await _validarProducto(pedido.dish);
+      }
+    } catch (error) {
+      if (mounted) _showMessage(error.toString());
+      return;
+    } finally {
+      _confirmando = false;
+    }
+    if (!mounted || !sheetContext.mounted) return;
     // Cerrar la ventana del carrito.
     Navigator.pop(sheetContext);
 
@@ -1177,7 +1215,7 @@ class _DishCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap,
+        onTap: dish.activo ? onTap : null,
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.all(14),
@@ -1290,7 +1328,7 @@ class _DishCard extends StatelessWidget {
                             SizedBox(
                               height: 32,
                               child: ElevatedButton.icon(
-                                onPressed: onAdd,
+                                onPressed: dish.activo ? onAdd : null,
                                 style:
                                     ElevatedButton.styleFrom(
                                   backgroundColor:
@@ -1315,9 +1353,9 @@ class _DishCard extends StatelessWidget {
                                   Icons.add,
                                   size: 16,
                                 ),
-                                label: const Text(
-                                  'Agregar',
-                                  style: TextStyle(
+                                label: Text(
+                                  dish.activo ? 'Agregar' : 'Agotado',
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight:
                                         FontWeight.w800,
@@ -1335,7 +1373,10 @@ class _DishCard extends StatelessWidget {
 
               const SizedBox(height: 12),
 
-              _buildChoiceBar(),
+              if (dish.activo) _buildChoiceBar(),
+              Text(dish.activo ? 'Disponible' : 'Agotado',
+                style: TextStyle(color: dish.activo ? Colors.green.shade800 : Colors.red.shade800,
+                  fontWeight: FontWeight.w700)),
             ],
           ),
         ),
@@ -1412,14 +1453,6 @@ class _DishImage extends StatelessWidget {
     required this.dish,
   });
 
-  static const Map<int, String> _localImagesByProductId = {
-    1: 'assets/images/platillos/pollo_doble.png',
-    2: 'assets/images/platillos/costillas-medio.png',
-    3: 'assets/images/platillos/costillas-plus.png',
-    15: 'assets/images/platillos/pollo-plus.png',
-    16: 'assets/images/platillos/pollo-medio.png',
-  };
-
   final MenuItem dish;
 
   bool get _isChicken =>
@@ -1456,18 +1489,23 @@ class _DishImage extends StatelessWidget {
     );
   }
 
+  
   Widget _buildProductImage() {
-    final storedImageUrl = dish.imageUrl?.trim();
-    final imageUrl = storedImageUrl != null &&
-            storedImageUrl.isNotEmpty
-        ? storedImageUrl
-        : _localImagesByProductId[dish.idProducto] ?? '';
+    final imageUrl = (dish.imageUrl ?? '')
+        .trim()
+        .replaceAll('\\', '/');
 
+    // Verificar la dirección recibida del backend.
+    debugPrint(
+      'Producto: ${dish.name} | Imagen: $imageUrl',
+    );
+
+    // Producto sin imagen.
     if (imageUrl.isEmpty) {
       return _placeholder();
     }
 
-    // Imagen almacenada en assets de Flutter.
+    // Imagen local de Flutter.
     if (imageUrl.startsWith('assets/')) {
       return Image.asset(
         imageUrl,
@@ -1475,12 +1513,18 @@ class _DishImage extends StatelessWidget {
         height: 98,
         fit: BoxFit.cover,
         errorBuilder: (context, error, stackTrace) {
+          debugPrint(
+            'Error al cargar imagen local: $imageUrl',
+          );
+
+          debugPrint('Detalle del error: $error');
+
           return _placeholder();
         },
       );
     }
 
-    // Imagen almacenada en un servidor.
+    // Imagen externa de un servidor.
     if (imageUrl.startsWith('http://') ||
         imageUrl.startsWith('https://')) {
       return Image.network(
@@ -1489,6 +1533,12 @@ class _DishImage extends StatelessWidget {
         height: 98,
         fit: BoxFit.cover,
         errorBuilder: (context, error, stackTrace) {
+          debugPrint(
+            'Error al cargar imagen externa: $imageUrl',
+          );
+
+          debugPrint('Detalle del error: $error');
+
           return _placeholder();
         },
         loadingBuilder: (
@@ -1505,8 +1555,11 @@ class _DishImage extends StatelessWidget {
       );
     }
 
+    debugPrint('Dirección de imagen inválida: $imageUrl');
+
     return _placeholder();
   }
+
 
   @override
   Widget build(BuildContext context) {

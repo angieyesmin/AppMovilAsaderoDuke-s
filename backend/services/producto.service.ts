@@ -1,3 +1,4 @@
+
 import { pool } from "../config/database";
 
 // ==========================================
@@ -16,14 +17,13 @@ export const obtenerProductos = async (
             p.descripcion,
             p.precio,
             p.imagen_url,
-            p.disponible AS activo,
+            p.activo,
             p.fecha_creacion,
             c.nombre AS categoria
         FROM public.productos p
         INNER JOIN public.categorias c
             ON p.id_categoria = c.id_categoria
-        WHERE p.disponible = TRUE
-          AND c.estado = TRUE
+        WHERE c.estado = 'Activo'
     `;
 
     const parametros: number[] = [];
@@ -59,15 +59,14 @@ export const obtenerProductoPorId = async (
             p.descripcion,
             p.precio,
             p.imagen_url,
-            p.disponible AS activo,
+            p.activo,
             p.fecha_creacion,
             c.nombre AS categoria
         FROM public.productos p
         INNER JOIN public.categorias c
             ON p.id_categoria = c.id_categoria
         WHERE p.id_producto = $1
-          AND p.disponible = TRUE
-          AND c.estado = TRUE`,
+          AND c.estado = 'Activo'`,
         [idProducto]
     );
 
