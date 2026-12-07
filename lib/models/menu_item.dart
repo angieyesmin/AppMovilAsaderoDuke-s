@@ -26,6 +26,66 @@ class MenuItem {
   final bool activo;
   final DateTime? fechaCreacion;
 
+  String? get imagenAssetLocal {
+    final nombreNormalizado = name.toLowerCase();
+
+    if (nombreNormalizado.contains('pollo')) {
+      if (nombreNormalizado.contains('plus')) {
+        return 'assets/images/platillos/pollo-plus.png';
+      }
+      if (nombreNormalizado.contains('1/2') ||
+          nombreNormalizado.contains('medio')) {
+        return 'assets/images/platillos/pollo-medio.png';
+      }
+      return 'assets/images/platillos/pollo_doble.png';
+    }
+
+    if (nombreNormalizado.contains('costilla')) {
+      if (nombreNormalizado.contains('plus')) {
+        return 'assets/images/platillos/costillas-plus.png';
+      }
+      if (nombreNormalizado.contains('1/2') ||
+          nombreNormalizado.contains('medio')) {
+        return 'assets/images/platillos/costillas-medio.png';
+      }
+      return 'assets/images/platillos/costillas.png';
+    }
+
+    if (nombreNormalizado.contains('frijol')) {
+      return 'assets/images/guarniciones/frijoles-charros-refritos.png';
+    }
+    if (nombreNormalizado.contains('arroz')) {
+      return 'assets/images/guarniciones/arroz-estilo-mexicano.png';
+    }
+    if (nombreNormalizado.contains('tortilla')) {
+      return 'assets/images/guarniciones/tortillas-calientitas.png';
+    }
+    if (nombreNormalizado.contains('salsa')) {
+      return nombreNormalizado.contains('verde')
+          ? 'assets/images/guarniciones/salsa-tatemada-verde.png'
+          : 'assets/images/guarniciones/salsa-tatemada-roja.png';
+    }
+
+    if (nombreNormalizado.contains('arizona')) {
+      return 'assets/images/bebidas/te-arizona.png';
+    }
+    if (nombreNormalizado.contains('vidrio')) {
+      return 'assets/images/bebidas/coca-vidrio.webp';
+    }
+    if (nombreNormalizado.contains('laton') ||
+        nombreNormalizado.contains('latón')) {
+      return 'assets/images/bebidas/coca-lata.png';
+    }
+    if (nombreNormalizado.contains('2.5')) {
+      return 'assets/images/bebidas/coca-2.5.png';
+    }
+    if (nombreNormalizado.contains('1.35')) {
+      return 'assets/images/bebidas/coca-1.35.png';
+    }
+
+    return null;
+  }
+
   // ==========================================
   // RESOLVER IMÁGENES DEL BACKEND
   // ==========================================
@@ -49,13 +109,6 @@ class MenuItem {
       return '${ApiConfig.baseUrl}/$ruta';
     }
 
-    // Imágenes antiguas trasladadas al backend.
-    if (ruta.startsWith('assets/images/')) {
-      final nombre = ruta.split('/').last;
-
-      return '${ApiConfig.baseUrl}/uploads/productos/$nombre';
-    }
-
     // Corregir direcciones localhost.
     final uri = Uri.tryParse(ruta);
 
@@ -76,7 +129,7 @@ class MenuItem {
       return ruta;
     }
 
-    // Otros assets locales.
+    // Assets incluidos en la aplicación.
     if (ruta.startsWith('assets/')) {
       return ruta;
     }

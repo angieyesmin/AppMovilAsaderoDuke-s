@@ -1,12 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:app_asadero_dukes/config/routes.dart';
+import 'package:app_asadero_dukes/models/menu_item.dart';
+import 'package:app_asadero_dukes/services/menu_service.dart';
+import 'package:app_asadero_dukes/widgets/app_brand_widgets.dart';
 import 'package:app_asadero_dukes/widgets/app_bottom_navigation.dart';
 import 'package:app_asadero_dukes/widgets/cart_bottom_sheet.dart';
+import 'package:app_asadero_dukes/widgets/menu_product_card.dart';
+
+import 'checkout_screen.dart';
+import 'dish_detail_screen.dart';
+
 class BebidasScreen extends StatefulWidget {
   const BebidasScreen({super.key});
   @override
   State<BebidasScreen> createState() => _BebidasScreenState();
 }
+
 class _BebidasScreenState extends State<BebidasScreen> {
   static const Color _background = Color(0xFFFFF8F5);
   static const Color _red = Color(0xFF9F1D0B);
@@ -43,7 +52,7 @@ class _BebidasScreenState extends State<BebidasScreen> {
       section: 'Individuales & Vidrio',
       icon: Icons.wine_bar_rounded,
       badge: 'Clásico',
-      variants: ['Coca-Cola Vidrio', 'Sabor Vidrio'],
+      variants: ['Coca-Cola Vidrio'],
     ),
     _Beverage(
       name: 'Té Arizona 460 ml',
@@ -75,16 +84,45 @@ class _BebidasScreenState extends State<BebidasScreen> {
     'Refresco de Vidrio (500 ml)': 'Coca-Cola Vidrio',
   };
   final List<_CartEntry> _cart = [];
+  bool _confirmando = false;
   int get _cartCount => _cart.fold(0, (total, item) => total + item.quantity);
-  int get _cartTotal =>
-      _cart.fold(0, (total, item) => total + item.price * item.quantity);
   void _addToCart(_Beverage beverage) {
     final variant = _selectedVariants[beverage.name];
     final itemName = variant == null
         ? beverage.name
         : '${beverage.name} · $variant';
+    final catalogName = switch (beverage.name) {
+      'Coca-Cola Latón (460 ml)' => 'Coca-Cola Laton (460 ml)',
+      'Té Arizona 460 ml' => 'Te Arizona 460 ml',
+      _ => beverage.name,
+    };
     setState(() {
-      _cart.add(_CartEntry(name: itemName, price: beverage.price, quantity: 1));
+      final index = _cart.indexWhere(
+        (item) =>
+            item.name == itemName &&
+            item.price == beverage.price &&
+            item.productName == catalogName,
+      );
+      if (index == -1) {
+        _cart.add(
+          _CartEntry(
+            name: itemName,
+            productName: catalogName,
+            notes: variant == null ? '' : 'Sabor: $variant',
+            price: beverage.price,
+            quantity: 1,
+          ),
+        );
+      } else {
+        final item = _cart[index];
+        _cart[index] = _CartEntry(
+          name: item.name,
+          productName: item.productName,
+          notes: item.notes,
+          price: item.price,
+          quantity: item.quantity + 1,
+        );
+      }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -94,6 +132,25 @@ class _BebidasScreenState extends State<BebidasScreen> {
       ),
     );
   }
+
+  void _removeOneFromCart(int index) {
+    if (index < 0 || index >= _cart.length) return;
+    setState(() {
+      final item = _cart[index];
+      if (item.quantity <= 1) {
+        _cart.removeAt(index);
+      } else {
+        _cart[index] = _CartEntry(
+          name: item.name,
+          productName: item.productName,
+          notes: item.notes,
+          price: item.price,
+          quantity: item.quantity - 1,
+        );
+      }
+    });
+  }
+
   void _showCart() {
     if (_cart.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -107,30 +164,106 @@ class _BebidasScreenState extends State<BebidasScreen> {
     }
     showCartBottomSheet(
       context: context,
-      itemCount: _cartCount,
+      onDecrease: _removeOneFromCart,
       items: _cart
           .map(
             (item) => CartSheetItem(
               name: item.name,
               quantity: item.quantity,
               totalPrice: item.price * item.quantity,
+              details: item.notes.isEmpty
+                  ? const []
+                  : [
+                      CartSheetDetail(
+                        icon: Icons.notes_outlined,
+                        label: 'Nota',
+                        value: item.notes,
+                      ),
+                    ],
             ),
           )
           .toList(),
-      subtotal: _cartTotal,
-      total: _cartTotal,
-      statusLabel: 'BIEN FRÍAS 🧊',
+      onConfirm: _checkout,
     );
   }
+
+  Future<void> _checkout() async {
+    if (_confirmando || _cart.isEmpty) return;
+    setState(() => _confirmando = true);
+
+    try {
+      final products = await MenuService.obtenerProductos();
+      final orders = <CustomizedDishOrder>[];
+
+      for (final item in _cart) {
+        MenuItem? product;
+        for (final candidate in products) {
+          if (candidate.name == item.productName &&
+              candidate.category == 'Refrescos y Bebidas') {
+            product = candidate;
+            break;
+          }
+        }
+
+        if (product == null || !product.activo) {
+          throw Exception(
+            '${item.name} ya no está disponible. Actualiza el menú.',
+          );
+        }
+        if (product.price != item.price) {
+          throw Exception(
+            'El precio de ${item.name} cambió. Actualiza el menú.',
+          );
+        }
+
+        orders.add(
+          CustomizedDishOrder(
+            dish: product,
+            quantity: item.quantity,
+            marinade: '',
+            cooking: '',
+            extras: const <String, int>{},
+            notes: item.notes,
+            totalPrice: product.price * item.quantity,
+          ),
+        );
+      }
+
+      if (!mounted || orders.isEmpty) return;
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => CheckoutScreen(orders: orders)),
+      );
+      if (mounted && confirmed == true) {
+        setState(_cart.clear);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('¡Tu pedido se registró correctamente!'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: _red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _confirmando = false);
+    }
+  }
+
   void _navigateToTab(int index) {
     final route = switch (index) {
-      0 => AppRoutes.home,
-      1 => AppRoutes.menu,
-      2 => AppRoutes.nosotros,
+      0 => AppRoutes.menu,
+      1 => AppRoutes.nosotros,
       _ => null,
     };
     if (route != null) Navigator.pushReplacementNamed(context, route);
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -161,11 +294,12 @@ class _BebidasScreenState extends State<BebidasScreen> {
         ),
       ),
       bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
+        currentIndex: 0,
         onTap: _navigateToTab,
       ),
     );
   }
+
   List<Widget> _buildBeverageSections() {
     final widgets = <Widget>[];
     for (final section in _sections) {
@@ -196,24 +330,11 @@ class _BebidasScreenState extends State<BebidasScreen> {
     }
     return widgets;
   }
+
   Widget _buildBrandBar() {
     return Row(
       children: [
-        SizedBox(
-          height: 36,
-          width: 36,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Image.asset(
-              'assets/logo.png',
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => const CircleAvatar(
-                backgroundColor: _red,
-                child: Icon(Icons.local_fire_department, color: Colors.white),
-              ),
-            ),
-          ),
-        ),
+        const AppBrandLogo(),
         const SizedBox(width: 8),
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,14 +366,11 @@ class _BebidasScreenState extends State<BebidasScreen> {
           size: 21,
         ),
         const SizedBox(width: 14),
-        const CircleAvatar(
-          radius: 16,
-          backgroundColor: _red,
-          child: Icon(Icons.person, color: Colors.white, size: 17),
-        ),
+        AppProfileButton(onPressed: () => openUserProfile(context)),
       ],
     );
   }
+
   Widget _buildTitleBar() {
     return Row(
       children: [
@@ -342,6 +460,7 @@ class _BebidasScreenState extends State<BebidasScreen> {
       ],
     );
   }
+
   Widget _buildPromoBanner() {
     return Container(
       height: 152,
@@ -424,6 +543,7 @@ class _BebidasScreenState extends State<BebidasScreen> {
       ),
     );
   }
+
   Widget _buildFilters() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -452,6 +572,7 @@ class _BebidasScreenState extends State<BebidasScreen> {
       ),
     );
   }
+
   Widget _buildSectionHeading(String section) {
     final (icon, caption) = switch (section) {
       'Bebidas Familiares' => (Icons.people_alt_outlined, 'PARA COMPARTIR'),
@@ -487,6 +608,7 @@ class _BebidasScreenState extends State<BebidasScreen> {
       ),
     );
   }
+
   Widget _buildServiceNote() {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -527,10 +649,10 @@ class _BebidasScreenState extends State<BebidasScreen> {
     );
   }
 }
+
 class _BeverageCard extends StatelessWidget {
   static const Color _red = Color(0xFF9F1D0B);
   static const Color _text = Color(0xFF241815);
-  static const Color _muted = Color(0xFF806B62);
   const _BeverageCard({
     required this.beverage,
     required this.selectedVariant,
@@ -566,200 +688,98 @@ class _BeverageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return MenuProductCard(
+      name: beverage.name,
+      description: beverage.description,
+      price: beverage.price,
+      image: Container(
+        color: const Color(0xFFFFF3ED),
+        alignment: Alignment.center,
+        child: _imagePath == null
+            ? Icon(beverage.icon, color: _red, size: 42)
+            : Image.asset(
+                _imagePath!,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) =>
+                    Icon(beverage.icon, color: _red, size: 42),
+              ),
+      ),
+      onAdd: onAdd,
+      addButtonKey: ValueKey('beverage-add-${beverage.name}'),
+      options: beverage.variants.isEmpty ? null : _buildVariantSelector(),
+      badge: beverage.badge,
+    );
+  }
+
+  Widget _buildVariantSelector() {
     return Container(
-      padding: const EdgeInsets.all(13),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0C000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
+        color: const Color(0xFFFBF1EB),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  beverage.name,
-                  style: const TextStyle(
-                    color: _text,
-                    fontSize: 15,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                  ),
+              const Icon(Icons.local_drink_outlined, color: _red, size: 15),
+              const SizedBox(width: 6),
+              Text(
+                beverage.name.startsWith('Refresco Familiar')
+                    ? 'Elige tu sabor'
+                    : 'Presentación',
+                style: const TextStyle(
+                  color: _text,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                 ),
-              ),
-              if (beverage.badge != null) ...[
-                const SizedBox(width: 5),
-                Container(
-                  margin: const EdgeInsets.only(top: 2),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFE7CF),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    beverage.badge!,
-                    style: const TextStyle(
-                      color: Color(0xFF74451D),
-                      fontSize: 8,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 7),
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF3ED),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: _imagePath == null
-                    ? Icon(beverage.icon, color: _red, size: 29)
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(
-                          _imagePath!,
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Icon(beverage.icon, color: _red, size: 29),
-                        ),
-                      ),
               ),
             ],
           ),
-          const SizedBox(height: 5),
-          Text(
-            beverage.description,
-            style: const TextStyle(color: _muted, fontSize: 10, height: 1.4),
-          ),
-          if (beverage.variants.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              beverage.name.startsWith('Refresco Familiar')
-                  ? 'ELIGE TU SABOR:'
-                  : 'PRESENTACIÓN:',
-              style: const TextStyle(
-                color: _muted,
-                fontSize: 8,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Row(
-              children: beverage.variants.map((variant) {
-                final selected = selectedVariant == variant;
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      right: variant == beverage.variants.last ? 0 : 6,
-                    ),
-                    child: OutlinedButton(
-                      onPressed: () => onVariantSelected(variant),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 32),
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        backgroundColor: selected
-                            ? _red
-                            : const Color(0xFFF8EAE4),
-                        foregroundColor: selected ? Colors.white : _text,
-                        side: BorderSide(
-                          color: selected ? _red : const Color(0xFFF8EAE4),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      child: Text(
-                        variant,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 7),
           Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'PRECIO',
-                      style: TextStyle(
-                        color: _muted,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w700,
+            children: beverage.variants.map((variant) {
+              final selected = selectedVariant == variant;
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: variant == beverage.variants.last ? 0 : 6,
+                  ),
+                  child: OutlinedButton(
+                    onPressed: () => onVariantSelected(variant),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      backgroundColor: selected ? _red : Colors.white,
+                      foregroundColor: selected ? Colors.white : _text,
+                      side: BorderSide(
+                        color: selected ? _red : const Color(0xFFE7D6CC),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    Text(
-                      '\$${beverage.price}',
+                    child: Text(
+                      variant,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: _red,
-                        fontSize: 17,
-                        height: 1.1,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const Text(
-                      'MXN',
-                      style: TextStyle(
-                        color: _text,
-                        fontSize: 8,
+                        fontSize: 9,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                height: 38,
-                child: ElevatedButton.icon(
-                  key: ValueKey('beverage-add-${beverage.name}'),
-                  onPressed: onAdd,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _red,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text(
-                    'Agregar',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                   ),
                 ),
-              ),
-            ],
+              );
+            }).toList(),
           ),
         ],
       ),
     );
   }
 }
+
 class _Beverage {
   const _Beverage({
     required this.name,
@@ -778,13 +798,18 @@ class _Beverage {
   final String? badge;
   final List<String> variants;
 }
+
 class _CartEntry {
   const _CartEntry({
     required this.name,
+    required this.productName,
+    required this.notes,
     required this.price,
     required this.quantity,
   });
   final String name;
+  final String productName;
+  final String notes;
   final int price;
   final int quantity;
 }

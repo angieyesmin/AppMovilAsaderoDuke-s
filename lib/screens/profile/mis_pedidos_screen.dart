@@ -1,22 +1,21 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 
+import '../../config/routes.dart';
 import '../../models/pedido.dart';
 import '../../services/pedido_service.dart';
+import '../../widgets/app_brand_widgets.dart';
+import '../../widgets/app_bottom_navigation.dart';
 
 class MisPedidosScreen extends StatefulWidget {
   const MisPedidosScreen({super.key});
 
   @override
-  State<MisPedidosScreen> createState() =>
-      _MisPedidosScreenState();
+  State<MisPedidosScreen> createState() => _MisPedidosScreenState();
 }
 
-class _MisPedidosScreenState
-    extends State<MisPedidosScreen> {
-
+class _MisPedidosScreenState extends State<MisPedidosScreen> {
   // ==========================================
   // COLORES
   // ==========================================
@@ -83,9 +82,8 @@ class _MisPedidosScreenState
         if (!_datosCargados) _error = mensaje;
       });
       if (!automatica && _datosCargados) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(mensaje)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mensaje)));
       }
     } finally {
       _consultando = false;
@@ -97,24 +95,19 @@ class _MisPedidosScreenState
   // ==========================================
 
   String _formatearFecha(DateTime? fecha) {
-
     if (fecha == null) {
       return 'Fecha no disponible';
     }
 
     final local = fecha.toLocal();
 
-    final dia =
-        local.day.toString().padLeft(2, '0');
+    final dia = local.day.toString().padLeft(2, '0');
 
-    final mes =
-        local.month.toString().padLeft(2, '0');
+    final mes = local.month.toString().padLeft(2, '0');
 
-    final hora =
-        local.hour.toString().padLeft(2, '0');
+    final hora = local.hour.toString().padLeft(2, '0');
 
-    final minuto =
-        local.minute.toString().padLeft(2, '0');
+    final minuto = local.minute.toString().padLeft(2, '0');
 
     return '$dia/$mes/${local.year} • $hora:$minuto';
   }
@@ -124,9 +117,7 @@ class _MisPedidosScreenState
   // ==========================================
 
   Color _colorEstado(String estado) {
-
     switch (estado.toLowerCase()) {
-
       case 'pendiente':
         return const Color(0xFFB77900);
 
@@ -149,9 +140,9 @@ class _MisPedidosScreenState
 
   bool _envioPendiente(Pedido pedido) {
     return pedido.esDomicilio &&
-        (pedido.observaciones ?? '')
-            .toLowerCase()
-            .contains('costo de envío pendiente');
+        (pedido.observaciones ?? '').toLowerCase().contains(
+          'costo de envío pendiente',
+        );
   }
 
   // ==========================================
@@ -159,12 +150,70 @@ class _MisPedidosScreenState
   // ==========================================
 
   void _abrirDetalle(Pedido pedido) {
-
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => DetallePedidoScreen(
-          idPedido: pedido.idPedido,
-        ),
+        builder: (_) => DetallePedidoScreen(idPedido: pedido.idPedido),
+      ),
+    );
+  }
+
+  void _navigateToTab(int index) {
+    final route = switch (index) {
+      0 => AppRoutes.menu,
+      1 => AppRoutes.nosotros,
+      _ => null,
+    };
+
+    if (route != null) {
+      Navigator.pushReplacementNamed(context, route);
+    }
+  }
+
+  Widget _buildBrandBar() {
+    return Container(
+      height: 58,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFEFE3DD))),
+      ),
+      child: Row(
+        children: [
+          const AppBrandLogo(),
+          const SizedBox(width: 10),
+          const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Duke's",
+                style: TextStyle(
+                  color: _accent,
+                  fontSize: 17,
+                  height: 1,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'MIS PEDIDOS',
+                style: TextStyle(
+                  color: _brown,
+                  fontSize: 9,
+                  letterSpacing: 1.1,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          IconButton(
+            onPressed: _cargando ? null : () => _cargarPedidos(),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Actualizar pedidos',
+          ),
+          AppProfileButton(onPressed: () => openUserProfile(context)),
+        ],
       ),
     );
   }
@@ -175,86 +224,48 @@ class _MisPedidosScreenState
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-
       backgroundColor: _background,
-
-      appBar: AppBar(
-
-        backgroundColor: _background,
-        foregroundColor: _brown,
-        elevation: 0,
-
-        title: const Text(
-          'Mis pedidos',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-
-        actions: [
-
-          IconButton(
-            onPressed:
-                _cargando ? null : _cargarPedidos,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Actualizar pedidos',
-          ),
-
-        ],
-      ),
-
-      body: _cargando
-
-          ? const Center(
-              child: CircularProgressIndicator(
-                color: _accent,
-              ),
-            )
-
-          : _error != null
-
-              ? _buildError()
-
-              : RefreshIndicator(
-
-                  color: _accent,
-                  onRefresh: _cargarPedidos,
-
-                  child: ListView(
-
-                    physics:
-                        const AlwaysScrollableScrollPhysics(),
-
-                    padding: const EdgeInsets.fromLTRB(
-                      18, 12, 18, 28,
-                    ),
-
-                    children: [
-
-                      _buildHeader(),
-
-                      const SizedBox(height: 20),
-
-                      if (_pedidos.isEmpty)
-                        _buildEmpty()
-
-                      else
-                        ..._pedidos.map(
-                          (pedido) => Padding(
-                            padding:
-                                const EdgeInsets.only(
-                              bottom: 14,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildBrandBar(),
+            Expanded(
+              child: _cargando
+                  ? const Center(
+                      child: CircularProgressIndicator(color: _accent),
+                    )
+                  : _error != null
+                  ? _buildError()
+                  : RefreshIndicator(
+                      color: _accent,
+                      onRefresh: _cargarPedidos,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+                        children: [
+                          _buildHeader(),
+                          const SizedBox(height: 20),
+                          if (_pedidos.isEmpty)
+                            _buildEmpty()
+                          else
+                            ..._pedidos.map(
+                              (pedido) => Padding(
+                                padding: const EdgeInsets.only(bottom: 14),
+                                child: _buildPedidoCard(pedido),
+                              ),
                             ),
-                            child:
-                                _buildPedidoCard(pedido),
-                          ),
-                        ),
-
-                    ],
-                  ),
-                ),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: AppBottomNavigation(
+        currentIndex: 2,
+        onTap: _navigateToTab,
+      ),
     );
   }
 
@@ -263,34 +274,22 @@ class _MisPedidosScreenState
   // ==========================================
 
   Widget _buildHeader() {
-
     return Container(
-
       padding: const EdgeInsets.all(20),
 
       decoration: BoxDecoration(
-
         gradient: const LinearGradient(
-          colors: [
-            Color(0xFF9F1D0B),
-            Color(0xFFD23C1D),
-          ],
+          colors: [Color(0xFF9F1D0B), Color(0xFFD23C1D)],
         ),
 
         borderRadius: BorderRadius.circular(22),
       ),
 
       child: Column(
-
         crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
-
-          const Icon(
-            Icons.receipt_long_rounded,
-            color: Colors.white,
-            size: 35,
-          ),
+          const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 35),
 
           const SizedBox(height: 12),
 
@@ -307,10 +306,7 @@ class _MisPedidosScreenState
 
           const Text(
             'Consulta tus compras y el estado de tus pedidos.',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: Colors.white, fontSize: 13),
           ),
 
           const SizedBox(height: 14),
@@ -322,7 +318,6 @@ class _MisPedidosScreenState
               fontWeight: FontWeight.w700,
             ),
           ),
-
         ],
       ),
     );
@@ -333,41 +328,28 @@ class _MisPedidosScreenState
   // ==========================================
 
   Widget _buildPedidoCard(Pedido pedido) {
+    final colorEstado = _colorEstado(pedido.estado);
 
-    final colorEstado =
-        _colorEstado(pedido.estado);
-
-    final envioPendiente =
-        _envioPendiente(pedido);
+    final envioPendiente = _envioPendiente(pedido);
 
     return Container(
-
       padding: const EdgeInsets.all(16),
 
       decoration: BoxDecoration(
-
         color: Colors.white,
 
         borderRadius: BorderRadius.circular(20),
 
-        border: Border.all(
-          color: const Color(0xFFF1EAE6),
-        ),
-
+        border: Border.all(color: const Color(0xFFF1EAE6)),
       ),
 
       child: Column(
-
         crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
-
           Row(
-
             children: [
-
               Container(
-
                 width: 48,
                 height: 48,
 
@@ -383,20 +365,15 @@ class _MisPedidosScreenState
                   color: _accent,
                   size: 27,
                 ),
-
               ),
 
               const SizedBox(width: 12),
 
               Expanded(
-
                 child: Column(
-
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
-
                     Text(
                       'Pedido #${pedido.idPedido.toString().padLeft(4, '0')}',
                       style: const TextStyle(
@@ -412,18 +389,13 @@ class _MisPedidosScreenState
                       pedido.esDomicilio
                           ? 'Servicio a domicilio'
                           : 'Para llevar',
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 12,
-                      ),
+                      style: const TextStyle(color: _muted, fontSize: 12),
                     ),
-
                   ],
                 ),
               ),
 
               Container(
-
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 7,
@@ -442,25 +414,19 @@ class _MisPedidosScreenState
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-
               ),
-
             ],
           ),
 
           const SizedBox(height: 14),
 
-          const Divider(
-            color: Color(0xFFF1EAE6),
-          ),
+          const Divider(color: Color(0xFFF1EAE6)),
 
           const SizedBox(height: 8),
 
           _buildInfoRow(
             Icons.calendar_today_outlined,
-            _formatearFecha(
-              pedido.fechaHoraCreacion,
-            ),
+            _formatearFecha(pedido.fechaHoraCreacion),
           ),
 
           const SizedBox(height: 10),
@@ -471,24 +437,16 @@ class _MisPedidosScreenState
           ),
 
           if (pedido.esDomicilio &&
-              (pedido.direccionEntrega ?? '').isNotEmpty)
-            ...[
+              (pedido.direccionEntrega ?? '').isNotEmpty) ...[
+            const SizedBox(height: 10),
 
-              const SizedBox(height: 10),
-
-              _buildInfoRow(
-                Icons.location_on_outlined,
-                pedido.direccionEntrega!,
-              ),
-
-            ],
+            _buildInfoRow(Icons.location_on_outlined, pedido.direccionEntrega!),
+          ],
 
           if (envioPendiente) ...[
-
             const SizedBox(height: 14),
 
             Container(
-
               width: double.infinity,
 
               padding: const EdgeInsets.all(12),
@@ -506,34 +464,23 @@ class _MisPedidosScreenState
                   fontWeight: FontWeight.w600,
                 ),
               ),
-
             ),
-
           ],
 
           const SizedBox(height: 16),
 
           Row(
-
             children: [
-
               Expanded(
-
                 child: Column(
-
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
                   children: [
-
                     Text(
                       envioPendiente
                           ? 'Subtotal de productos'
                           : 'Total del pedido',
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 12,
-                      ),
+                      style: const TextStyle(color: _muted, fontSize: 12),
                     ),
 
                     const SizedBox(height: 4),
@@ -546,13 +493,11 @@ class _MisPedidosScreenState
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-
                   ],
                 ),
               ),
 
               FilledButton(
-
                 onPressed: () => _abrirDetalle(pedido),
 
                 style: FilledButton.styleFrom(
@@ -565,46 +510,29 @@ class _MisPedidosScreenState
                 ),
 
                 child: const Text('Ver detalle'),
-
               ),
-
             ],
           ),
-
         ],
       ),
     );
   }
 
-  Widget _buildInfoRow(
-    IconData icono,
-    String texto,
-  ) {
-
+  Widget _buildInfoRow(IconData icono, String texto) {
     return Row(
-
       crossAxisAlignment: CrossAxisAlignment.start,
 
       children: [
-
-        Icon(
-          icono,
-          color: _muted,
-          size: 18,
-        ),
+        Icon(icono, color: _muted, size: 18),
 
         const SizedBox(width: 9),
 
         Expanded(
           child: Text(
             texto,
-            style: const TextStyle(
-              color: _brown,
-              fontSize: 13,
-            ),
+            style: const TextStyle(color: _brown, fontSize: 13),
           ),
         ),
-
       ],
     );
   }
@@ -614,20 +542,12 @@ class _MisPedidosScreenState
   // ==========================================
 
   Widget _buildEmpty() {
-
     return Padding(
-
       padding: const EdgeInsets.all(30),
 
       child: Column(
-
         children: [
-
-          const Icon(
-            Icons.receipt_long_outlined,
-            size: 75,
-            color: _muted,
-          ),
+          const Icon(Icons.receipt_long_outlined, size: 75, color: _muted),
 
           const SizedBox(height: 18),
 
@@ -647,21 +567,16 @@ class _MisPedidosScreenState
             "Realiza tu primer pedido y disfruta "
             "el sabor de Asadero Duke's.",
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _muted,
-            ),
+            style: TextStyle(color: _muted),
           ),
 
           const SizedBox(height: 20),
 
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: _accent,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: _accent),
             onPressed: () => Navigator.pop(context),
             child: const Text('Regresar'),
           ),
-
         ],
       ),
     );
@@ -672,51 +587,35 @@ class _MisPedidosScreenState
   // ==========================================
 
   Widget _buildError() {
-
     return Center(
-
       child: Padding(
-
         padding: const EdgeInsets.all(25),
 
         child: Column(
-
           mainAxisSize: MainAxisSize.min,
 
           children: [
-
-            const Icon(
-              Icons.error_outline_rounded,
-              color: _accent,
-              size: 55,
-            ),
+            const Icon(Icons.error_outline_rounded, color: _accent, size: 55),
 
             const SizedBox(height: 15),
 
             Text(
               _error ?? 'No se pudieron cargar los pedidos.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: _brown,
-              ),
+              style: const TextStyle(color: _brown),
             ),
 
             const SizedBox(height: 20),
 
             FilledButton.icon(
-
-              style: FilledButton.styleFrom(
-                backgroundColor: _accent,
-              ),
+              style: FilledButton.styleFrom(backgroundColor: _accent),
 
               onPressed: _cargarPedidos,
 
               icon: const Icon(Icons.refresh),
 
               label: const Text('Reintentar'),
-
             ),
-
           ],
         ),
       ),
@@ -729,22 +628,15 @@ class _MisPedidosScreenState
 // ==========================================
 
 class DetallePedidoScreen extends StatefulWidget {
-
-  const DetallePedidoScreen({
-    super.key,
-    required this.idPedido,
-  });
+  const DetallePedidoScreen({super.key, required this.idPedido});
 
   final int idPedido;
 
   @override
-  State<DetallePedidoScreen> createState() =>
-      _DetallePedidoScreenState();
+  State<DetallePedidoScreen> createState() => _DetallePedidoScreenState();
 }
 
-class _DetallePedidoScreenState
-    extends State<DetallePedidoScreen> {
-
+class _DetallePedidoScreenState extends State<DetallePedidoScreen> {
   static const Color _background = Color(0xFFFFF8F5);
   static const Color _accent = Color(0xFFB52B1C);
   static const Color _brown = Color(0xFF3F2B24);
@@ -791,9 +683,8 @@ class _DetallePedidoScreenState
       if (_pedido == null) {
         setState(() => _errorDetalle = mensaje);
       } else if (!automatica) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(mensaje)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mensaje)));
       }
     } finally {
       _consultando = false;
@@ -802,71 +693,50 @@ class _DetallePedidoScreenState
 
   @override
   Widget build(BuildContext context) {
-
     return Scaffold(
-
       backgroundColor: _background,
 
       appBar: AppBar(
-
         backgroundColor: _background,
         foregroundColor: _brown,
         elevation: 0,
 
         title: Text(
           'Pedido #${widget.idPedido.toString().padLeft(4, '0')}',
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-          ),
+          style: const TextStyle(fontWeight: FontWeight.w800),
         ),
 
         actions: [
-
           IconButton(
             onPressed: _recargar,
             icon: const Icon(Icons.refresh_rounded),
           ),
-
         ],
       ),
 
       body: Builder(
         builder: (context) {
-
           if (_pedido == null && _errorDetalle == null) {
-
             return const Center(
-              child: CircularProgressIndicator(
-                color: _accent,
-              ),
+              child: CircularProgressIndicator(color: _accent),
             );
           }
 
           if (_pedido == null) {
-
             return Center(
-
               child: Padding(
-
                 padding: const EdgeInsets.all(24),
 
                 child: Column(
-
                   mainAxisSize: MainAxisSize.min,
 
                   children: [
-
-                    const Icon(
-                      Icons.error_outline,
-                      color: _accent,
-                      size: 48,
-                    ),
+                    const Icon(Icons.error_outline, color: _accent, size: 48),
 
                     const SizedBox(height: 15),
 
                     Text(
-                      _errorDetalle ??
-                          'No se encontró el pedido.',
+                      _errorDetalle ?? 'No se encontró el pedido.',
                       textAlign: TextAlign.center,
                     ),
 
@@ -874,12 +744,9 @@ class _DetallePedidoScreenState
 
                     FilledButton(
                       onPressed: _recargar,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _accent,
-                      ),
+                      style: FilledButton.styleFrom(backgroundColor: _accent),
                       child: const Text('Reintentar'),
                     ),
-
                   ],
                 ),
               ),
@@ -895,31 +762,23 @@ class _DetallePedidoScreenState
   }
 
   Widget _buildDetalle(Pedido pedido) {
-
-    final envioPendiente = pedido.esDomicilio &&
-        (pedido.observaciones ?? '')
-            .toLowerCase()
-            .contains('costo de envío pendiente');
+    final envioPendiente =
+        pedido.esDomicilio &&
+        (pedido.observaciones ?? '').toLowerCase().contains(
+          'costo de envío pendiente',
+        );
 
     return ListView(
-
       padding: const EdgeInsets.all(18),
 
       children: [
-
         // ==========================================
         // INFORMACIÓN DEL PEDIDO
         // ==========================================
 
         _buildCard(
-
           children: [
-
-            const Icon(
-              Icons.receipt_long_rounded,
-              color: _accent,
-              size: 45,
-            ),
+            const Icon(Icons.receipt_long_rounded, color: _accent, size: 45),
 
             const SizedBox(height: 12),
 
@@ -934,15 +793,9 @@ class _DetallePedidoScreenState
 
             const SizedBox(height: 15),
 
-            _buildRow(
-              'Estado',
-              pedido.estado,
-            ),
+            _buildRow('Estado', pedido.estado),
 
-            _buildRow(
-              'Tipo de pedido',
-              pedido.tipoPedido,
-            ),
+            _buildRow('Tipo de pedido', pedido.tipoPedido),
 
             _buildRow(
               'Método seleccionado',
@@ -952,15 +805,13 @@ class _DetallePedidoScreenState
             if (pedido.esDomicilio)
               _buildRow(
                 'Dirección',
-                pedido.direccionEntrega ??
-                    'Sin dirección',
+                pedido.direccionEntrega ?? 'Sin dirección',
               ),
 
             _buildRow(
               'Cantidad de productos',
               pedido.cantidadProductos.toString(),
             ),
-
           ],
         ),
 
@@ -969,7 +820,6 @@ class _DetallePedidoScreenState
         // ==========================================
         // PRODUCTOS
         // ==========================================
-
         const Text(
           'Productos del pedido',
           style: TextStyle(
@@ -982,18 +832,11 @@ class _DetallePedidoScreenState
         const SizedBox(height: 12),
 
         if (pedido.detalles.isEmpty)
-
-          const Text(
-            'No hay productos disponibles.',
-          )
-
+          const Text('No hay productos disponibles.')
         else
-
           ...pedido.detalles.map(
             (detalle) => Padding(
-              padding: const EdgeInsets.only(
-                bottom: 12,
-              ),
+              padding: const EdgeInsets.only(bottom: 12),
               child: _buildProducto(detalle),
             ),
           ),
@@ -1003,11 +846,8 @@ class _DetallePedidoScreenState
         // ==========================================
         // RESUMEN DEL PEDIDO
         // ==========================================
-
         _buildCard(
-
           children: [
-
             const Text(
               'Resumen del pedido',
               style: TextStyle(
@@ -1019,41 +859,26 @@ class _DetallePedidoScreenState
 
             const SizedBox(height: 15),
 
-            _buildRow(
-              'Subtotal',
-              '${pedido.subtotalFormateado} MXN',
-            ),
+            _buildRow('Subtotal', '${pedido.subtotalFormateado} MXN'),
 
-            if (envioPendiente)
-
-              _buildRow(
-                'Envío',
-                'Por confirmar',
-              ),
+            if (envioPendiente) _buildRow('Envío', 'Por confirmar'),
 
             const Divider(),
 
             _buildRow(
-              envioPendiente
-                  ? 'Total provisional'
-                  : 'Total',
+              envioPendiente ? 'Total provisional' : 'Total',
               '${pedido.totalFormateado} MXN',
               destacado: true,
             ),
 
             if (envioPendiente) ...[
-
               const SizedBox(height: 12),
 
               const Text(
                 'El costo de envío no está incluido. '
                 'El importe final se confirmará contigo.',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: _muted, fontSize: 12),
               ),
-
             ],
 
             const SizedBox(height: 12),
@@ -1061,79 +886,59 @@ class _DetallePedidoScreenState
             const Text(
               'El método seleccionado no acredita '
               'que el pago haya sido realizado.',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: _muted, fontSize: 12),
             ),
-
           ],
         ),
 
-        if ((pedido.observaciones ?? '').isNotEmpty)
-          ...[
+        if ((pedido.observaciones ?? '').isNotEmpty) ...[
+          const SizedBox(height: 16),
 
-            const SizedBox(height: 16),
-
-            _buildCard(
-
-              children: [
-
-                const Text(
-                  'Observaciones',
-                  style: TextStyle(
-                    color: _brown,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
-                  ),
+          _buildCard(
+            children: [
+              const Text(
+                'Observaciones',
+                style: TextStyle(
+                  color: _brown,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 17,
                 ),
+              ),
 
-                const SizedBox(height: 10),
+              const SizedBox(height: 10),
 
-                Text(
-                  pedido.observaciones!,
-                  style: const TextStyle(
-                    color: _muted,
-                  ),
-                ),
-
-              ],
-            ),
-
-          ],
+              Text(
+                pedido.observaciones!,
+                style: const TextStyle(color: _muted),
+              ),
+            ],
+          ),
+        ],
 
         const SizedBox(height: 24),
 
         SizedBox(
-
           height: 52,
 
           child: FilledButton(
-
             style: FilledButton.styleFrom(
-
               backgroundColor: _accent,
 
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(15),
               ),
-
             ),
 
             onPressed: () => Navigator.pop(context),
 
             child: const Text(
               'Regresar a mis pedidos',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w800),
             ),
-
           ),
         ),
 
         const SizedBox(height: 15),
-
       ],
     );
   }
@@ -1143,17 +948,11 @@ class _DetallePedidoScreenState
   // ==========================================
 
   Widget _buildProducto(DetallePedido detalle) {
-
     return _buildCard(
-
       children: [
-
         Row(
-
           children: [
-
             Container(
-
               width: 48,
               height: 48,
 
@@ -1162,24 +961,16 @@ class _DetallePedidoScreenState
                 borderRadius: BorderRadius.circular(12),
               ),
 
-              child: const Icon(
-                Icons.restaurant_rounded,
-                color: _accent,
-              ),
-
+              child: const Icon(Icons.restaurant_rounded, color: _accent),
             ),
 
             const SizedBox(width: 12),
 
             Expanded(
-
               child: Column(
-
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
 
                 children: [
-
                   Text(
                     detalle.nombreProducto,
                     style: const TextStyle(
@@ -1193,12 +984,8 @@ class _DetallePedidoScreenState
 
                   Text(
                     '${detalle.cantidad} x ${detalle.precioFormateado}',
-                    style: const TextStyle(
-                      color: _muted,
-                      fontSize: 13,
-                    ),
+                    style: const TextStyle(color: _muted, fontSize: 13),
                   ),
-
                 ],
               ),
             ),
@@ -1211,12 +998,10 @@ class _DetallePedidoScreenState
                 fontSize: 16,
               ),
             ),
-
           ],
         ),
 
         if ((detalle.nota ?? '').isNotEmpty) ...[
-
           const SizedBox(height: 12),
 
           const Divider(),
@@ -1234,88 +1019,57 @@ class _DetallePedidoScreenState
 
           Text(
             detalle.nota!,
-            style: const TextStyle(
-              color: _muted,
-              fontSize: 13,
-            ),
+            style: const TextStyle(color: _muted, fontSize: 13),
           ),
-
         ],
-
       ],
     );
   }
 
-  Widget _buildCard({
-    required List<Widget> children,
-  }) {
-
+  Widget _buildCard({required List<Widget> children}) {
     return Container(
-
       width: double.infinity,
 
       padding: const EdgeInsets.all(18),
 
       decoration: BoxDecoration(
-
         color: Colors.white,
 
         borderRadius: BorderRadius.circular(20),
 
-        border: Border.all(
-          color: const Color(0xFFF1EAE6),
-        ),
-
+        border: Border.all(color: const Color(0xFFF1EAE6)),
       ),
 
       child: Column(
-
         crossAxisAlignment: CrossAxisAlignment.start,
 
         children: children,
-
       ),
     );
   }
 
-  Widget _buildRow(
-    String titulo,
-    String valor, {
-    bool destacado = false,
-  }) {
-
+  Widget _buildRow(String titulo, String valor, {bool destacado = false}) {
     return Padding(
-
-      padding: const EdgeInsets.symmetric(
-        vertical: 8,
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
 
       child: Row(
-
         crossAxisAlignment: CrossAxisAlignment.start,
 
         children: [
-
           Expanded(
-
             child: Text(
               titulo,
               style: TextStyle(
                 color: _brown,
-                fontWeight: destacado
-                    ? FontWeight.w800
-                    : FontWeight.w500,
+                fontWeight: destacado ? FontWeight.w800 : FontWeight.w500,
               ),
             ),
-
           ),
 
           const SizedBox(width: 12),
 
           Expanded(
-
             child: Text(
-
               valor,
 
               textAlign: TextAlign.end,
@@ -1323,14 +1077,10 @@ class _DetallePedidoScreenState
               style: TextStyle(
                 color: destacado ? _accent : _muted,
                 fontSize: destacado ? 19 : 14,
-                fontWeight: destacado
-                    ? FontWeight.w900
-                    : FontWeight.w500,
+                fontWeight: destacado ? FontWeight.w900 : FontWeight.w500,
               ),
-
             ),
           ),
-
         ],
       ),
     );

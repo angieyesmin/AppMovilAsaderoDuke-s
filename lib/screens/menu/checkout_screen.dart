@@ -1,16 +1,14 @@
-
 import 'package:flutter/material.dart';
 
+import 'package:app_asadero_dukes/models/menu_item.dart';
 import 'package:app_asadero_dukes/models/pedido.dart';
 import 'package:app_asadero_dukes/services/auth_service.dart';
+import 'package:app_asadero_dukes/services/menu_service.dart';
 import 'package:app_asadero_dukes/services/pedido_service.dart';
 import 'package:app_asadero_dukes/screens/menu/dish_detail_screen.dart';
 
 class CheckoutScreen extends StatefulWidget {
-  const CheckoutScreen({
-    super.key,
-    required this.orders,
-  });
+  const CheckoutScreen({super.key, required this.orders});
 
   final List<CustomizedDishOrder> orders;
 
@@ -24,11 +22,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   static const Color _orange = Color(0xFFFFB10A);
   static const Color _text = Color(0xFF241815);
   static const Color _muted = Color(0xFF7C655C);
+  static const Map<String, String> _extraCatalogNames = {
+    '1/2 Frijol Charro Extra': 'Frijoles Charros / Refritos',
+    '1/2 Arroz Rojo Extra': 'Arroz Rojo Estilo Mexicano',
+    'Salsa Tatemada 10oz': 'Salsa Tatemada',
+    '1/2 Tortillas Extra': 'Tortillas de Maiz Calientitas',
+    'Refresco Vidrio 500ml': 'Refresco de Vidrio (500 ml)',
+  };
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _direccionController =
-      TextEditingController();
+  final TextEditingController _direccionController = TextEditingController();
 
   final TextEditingController _observacionesController =
       TextEditingController();
@@ -40,15 +44,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   bool get _esDomicilio => _tipoPedido == 'Domicilio';
 
-  num get _subtotal => widget.orders.fold<num>(
-        0,
-        (total, order) => total + order.totalPrice,
-      );
+  num get _subtotal =>
+      widget.orders.fold<num>(0, (total, order) => total + order.totalPrice);
 
   int get _cantidadProductos => widget.orders.fold<int>(
-        0,
-        (total, order) => total + order.quantity,
-      );
+    0,
+    (total, order) =>
+        total +
+        order.quantity +
+        order.extras.values.fold<int>(0, (extras, count) => extras + count) +
+        ((order.baseUnitPrice ?? order.dish.price) > order.dish.price
+            ? order.quantity
+            : 0),
+  );
 
   @override
   void dispose() {
@@ -75,25 +83,105 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // PREPARAR PRODUCTOS
   // ==========================================
 
-  List<Map<String, dynamic>> _prepararProductos() {
-    return widget.orders.map((order) {
+  List<Map<String, dynamic>> _prepararProductos(
+    List<MenuItem> catalogProducts,
+  ) {
+    final productos = <Map<String, dynamic>>[];
+
+    MenuItem findAvailableProduct(String name, {int? idProducto}) {
+      for (final product in catalogProducts) {
+        final matches = idProducto != null
+            ? product.idProducto == idProducto
+            : product.name == name;
+        if (matches && product.activo) return product;
+      }
+
+      throw Exception(
+        '$name ya no está disponible en el menú. Revisa tu pedido.',
+      );
+    }
+
+    for (final order in widget.orders) {
+      final dish = findAvailableProduct(
+        order.dish.name,
+        idProducto: order.dish.idProducto,
+      );
+      if (dish.price != order.dish.price) {
+        throw Exception(
+          'El precio de ${order.dish.name} cambió. Revisa tu pedido.',
+        );
+      }
+
+      if (order.quantity < 1 || order.quantity > 100) {
+        throw Exception('La cantidad de ${order.dish.name} no es válida.');
+      }
+
       final notas = <String>[
-        'Marinado: ${order.marinade}',
-        'Cocción: ${order.cooking}',
-        if (order.extras.isNotEmpty)
-          'Extras: ${order.extras.entries.map(
-                (extra) => '${extra.value} x ${extra.key}',
-              ).join(', ')}',
-        if (order.notes.trim().isNotEmpty)
-          'Nota: ${order.notes.trim()}',
+        if (order.marinade.isNotEmpty) 'Marinado: ${order.marinade}',
+        if (order.cooking.isNotEmpty) 'Cocción: ${order.cooking}',
+        if (order.notes.trim().isNotEmpty) 'Nota: ${order.notes.trim()}',
       ];
 
-      return <String, dynamic>{
-        'id_producto': order.dish.idProducto,
+      productos.add(<String, dynamic>{
+        'id_producto': dish.idProducto,
         'cantidad': order.quantity,
         'nota': notas.join(' | '),
-      };
-    }).toList();
+      });
+
+      var expectedTotal = dish.price * order.quantity;
+      final baseUnitPrice = order.baseUnitPrice ?? order.dish.price;
+      final marinadeSurcharge = baseUnitPrice - order.dish.price;
+      if (marinadeSurcharge < 0) {
+        throw Exception('El precio del marinado no es válido.');
+      }
+      if (marinadeSurcharge > 0) {
+        final marinadeProduct = findAvailableProduct('Marinado Extra');
+        if ((marinadeProduct.price - marinadeSurcharge).abs() > 0.005) {
+          throw Exception('El precio del marinado cambió. Revisa tu pedido.');
+        }
+        expectedTotal += marinadeProduct.price * order.quantity;
+        productos.add({
+          'id_producto': marinadeProduct.idProducto,
+          'cantidad': order.quantity,
+          'nota':
+              'Marinado adicional para ${order.dish.name}: '
+              '${order.marinade}',
+        });
+      }
+
+      for (final extra in order.extras.entries) {
+        if (extra.value < 0 || extra.value > 100) {
+          throw Exception('La cantidad de ${extra.key} no es válida.');
+        }
+        if (extra.value == 0) continue;
+
+        final catalogName = _extraCatalogNames[extra.key];
+        if (catalogName == null) {
+          throw Exception(
+            'No se encontró el producto correspondiente a ${extra.key}.',
+          );
+        }
+        final extraProduct = findAvailableProduct(catalogName);
+        expectedTotal += extraProduct.price * extra.value;
+        productos.add({
+          'id_producto': extraProduct.idProducto,
+          'cantidad': extra.value,
+          'nota': 'Extra para ${order.dish.name}: ${extra.key}',
+        });
+      }
+
+      if ((order.totalPrice - expectedTotal).abs() > 0.005) {
+        throw Exception(
+          'El total de ${order.dish.name} cambió. Revisa tu pedido.',
+        );
+      }
+    }
+
+    if (productos.isEmpty || productos.length > 100) {
+      throw Exception('El carrito está vacío o tiene demasiados productos.');
+    }
+
+    return productos;
   }
 
   // ==========================================
@@ -102,8 +190,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   String _prepararObservaciones() {
     final observaciones = <String>[
-      if (_esDomicilio)
-        'Costo de envío pendiente de confirmar.',
+      if (_esDomicilio) 'Costo de envío pendiente de confirmar.',
       if (_observacionesController.text.trim().isNotEmpty)
         _observacionesController.text.trim(),
     ];
@@ -125,10 +212,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           title: const Text(
             'Servicio a domicilio',
-            style: TextStyle(
-              color: _red,
-              fontWeight: FontWeight.w800,
-            ),
+            style: TextStyle(color: _red, fontWeight: FontWeight.w800),
           ),
           content: Text(
             'El subtotal de tus productos es de '
@@ -136,10 +220,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             'El costo de envío se confirmará contigo '
             'antes de realizar la entrega.\n\n'
             '¿Deseas registrar tu pedido?',
-            style: const TextStyle(
-              color: _text,
-              height: 1.5,
-            ),
+            style: const TextStyle(color: _text, height: 1.5),
           ),
           actions: [
             TextButton(
@@ -179,58 +260,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
 
     if (!AuthService.sesionActiva) {
-      _mostrarMensaje(
-        'Debes iniciar sesión para confirmar tu pedido.',
-      );
+      _mostrarMensaje('Debes iniciar sesión para confirmar tu pedido.');
       return;
     }
 
     if (!(_formKey.currentState?.validate() ?? false)) {
-      return;
-    }
-
-    for (final order in widget.orders) {
-      if (order.dish.idProducto <= 0) {
-        _mostrarMensaje(
-          'Hay productos que no están registrados '
-          'en la base de datos.',
-        );
-        return;
-      }
-
-      final precioBase =
-          order.dish.price * order.quantity;
-
-      // Evitar diferencias de precios con PostgreSQL.
-      if (order.extras.values.any(
-            (cantidad) => cantidad > 0,
-          ) ||
-          (order.totalPrice - precioBase).abs() > 0.005) {
-        _mostrarMensaje(
-          'Los extras y marinados con costo adicional '
-          'todavía no están disponibles para confirmar pedidos.',
-        );
-        return;
-      }
-    }
-
-    final productos = _prepararProductos();
-
-    for (final producto in productos) {
-      if ((producto['nota'] as String).length > 200) {
-        _mostrarMensaje(
-          'Las notas de un producto son demasiado largas.',
-        );
-        return;
-      }
-    }
-
-    final observaciones = _prepararObservaciones();
-
-    if (observaciones.length > 200) {
-      _mostrarMensaje(
-        'Las observaciones son demasiado largas.',
-      );
       return;
     }
 
@@ -239,6 +273,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     });
 
     try {
+      final catalogProducts = await MenuService.obtenerProductos();
+      final productos = _prepararProductos(catalogProducts);
+
+      for (final producto in productos) {
+        if ((producto['nota'] as String).length > 200) {
+          throw Exception('Las notas de un producto son demasiado largas.');
+        }
+      }
+
+      final observaciones = _prepararObservaciones();
+      if (observaciones.length > 200) {
+        throw Exception('Las observaciones son demasiado largas.');
+      }
+
       // Permitir pedidos a domicilio con envío
       // pendiente de confirmar.
       if (_esDomicilio) {
@@ -267,9 +315,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     } catch (error) {
       if (!mounted) return;
 
-      _mostrarMensaje(
-        error.toString().replaceFirst('Exception: ', ''),
-      );
+      _mostrarMensaje(error.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) {
         setState(() {
@@ -283,9 +329,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // VENTANA DE PEDIDO REGISTRADO
   // ==========================================
 
-  Future<void> _mostrarConfirmacion(
-    Pedido pedido,
-  ) async {
+  Future<void> _mostrarConfirmacion(Pedido pedido) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -338,20 +382,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
               Text(
                 'Estado: ${pedido.estado}',
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 14,
-                ),
+                style: const TextStyle(color: _muted, fontSize: 14),
               ),
 
               const SizedBox(height: 8),
 
               Text(
                 'Entrega: $_tipoPedido',
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 14,
-                ),
+                style: const TextStyle(color: _muted, fontSize: 14),
               ),
 
               const SizedBox(height: 8),
@@ -396,10 +434,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 "Gracias por elegir Asadero Duke's. "
                 'Tu pedido está pendiente de atención y pago.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: _muted, fontSize: 13),
               ),
             ],
           ),
@@ -441,29 +476,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           centerTitle: true,
           automaticallyImplyLeading: false,
           leading: IconButton(
-            onPressed: _procesando
-                ? null
-                : () => Navigator.pop(context),
+            onPressed: _procesando ? null : () => Navigator.pop(context),
             icon: const Icon(Icons.arrow_back),
           ),
           title: const Text(
             'Confirmar pedido',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-            ),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
           ),
         ),
         body: SafeArea(
           child: Form(
             key: _formKey,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                20, 10, 20, 24,
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
               child: Column(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _buildEncabezado(),
 
@@ -519,18 +546,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
       child: const Row(
         children: [
-          Icon(
-            Icons.shopping_bag_outlined,
-            color: _orange,
-            size: 42,
-          ),
+          Icon(Icons.shopping_bag_outlined, color: _orange, size: 42),
 
           SizedBox(width: 14),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   "Asadero Duke's",
@@ -582,9 +604,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _tituloSeccion(
-          'Resumen de tu pedido ($_cantidadProductos)',
-        ),
+        _tituloSeccion('Resumen de tu pedido ($_cantidadProductos)'),
 
         Container(
           padding: const EdgeInsets.all(16),
@@ -596,20 +616,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             children: [
               ...widget.orders.map(
                 (order) => Padding(
-                  padding: const EdgeInsets.only(
-                    bottom: 14,
-                  ),
+                  padding: const EdgeInsets.only(bottom: 14),
                   child: Row(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
                         width: 38,
                         height: 38,
                         decoration: BoxDecoration(
                           color: const Color(0xFFF7E7DF),
-                          borderRadius:
-                              BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Center(
                           child: Text(
@@ -626,8 +642,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               order.dish.name,
@@ -640,21 +655,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                             const SizedBox(height: 4),
 
-                            Text(
-                              '${order.marinade}\n'
-                              '${order.cooking}',
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 11,
+                            if (order.marinade.isNotEmpty ||
+                                order.cooking.isNotEmpty)
+                              Text(
+                                [
+                                  if (order.marinade.isNotEmpty) order.marinade,
+                                  if (order.cooking.isNotEmpty) order.cooking,
+                                ].join('\n'),
+                                style: const TextStyle(
+                                  color: _muted,
+                                  fontSize: 11,
+                                ),
                               ),
-                            ),
 
                             if (order.extras.isNotEmpty)
                               Text(
                                 order.extras.entries
                                     .map(
-                                      (extra) =>
-                                          '${extra.value}x ${extra.key}',
+                                      (extra) => '${extra.value}x ${extra.key}',
                                     )
                                     .join(', '),
                                 style: const TextStyle(
@@ -704,14 +722,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _tituloSeccion(
-          '¿Cómo deseas recibir tu pedido?',
-        ),
+        _tituloSeccion('¿Cómo deseas recibir tu pedido?'),
 
         _opcionSeleccion(
           titulo: 'Para llevar',
-          descripcion:
-              "Recoge tu pedido en Asadero Duke's.",
+          descripcion: "Recoge tu pedido en Asadero Duke's.",
           icono: Icons.shopping_bag_outlined,
           seleccionado: !_esDomicilio,
           onTap: () {
@@ -725,8 +740,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
         _opcionSeleccion(
           titulo: 'Servicio a domicilio',
-          descripcion:
-              'Recibe tu pedido en tu dirección.',
+          descripcion: 'Recibe tu pedido en tu dirección.',
           icono: Icons.delivery_dining,
           seleccionado: _esDomicilio,
           onTap: () {
@@ -751,9 +765,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     required VoidCallback onTap,
   }) {
     return Material(
-      color: seleccionado
-          ? const Color(0xFFFFF0E8)
-          : Colors.white,
+      color: seleccionado ? const Color(0xFFFFF0E8) : Colors.white,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: _procesando ? null : onTap,
@@ -763,26 +775,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: seleccionado
-                  ? _red
-                  : const Color(0xFFE5D8D2),
+              color: seleccionado ? _red : const Color(0xFFE5D8D2),
               width: seleccionado ? 2 : 1,
             ),
           ),
           child: Row(
             children: [
-              Icon(
-                icono,
-                color: _red,
-                size: 30,
-              ),
+              Icon(icono, color: _red, size: 30),
 
               const SizedBox(width: 14),
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       titulo,
@@ -797,10 +802,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                     Text(
                       descripcion,
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 12,
-                      ),
+                      style: const TextStyle(color: _muted, fontSize: 12),
                     ),
                   ],
                 ),
@@ -834,16 +836,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           enabled: !_procesando,
           maxLines: 4,
           maxLength: 300,
-          textCapitalization:
-              TextCapitalization.sentences,
+          textCapitalization: TextCapitalization.sentences,
           decoration: _inputDecoration(
             'Calle, número, colonia y referencias',
             Icons.location_on_outlined,
           ),
           validator: (value) {
-            if (_esDomicilio &&
-                (value == null ||
-                    value.trim().isEmpty)) {
+            if (_esDomicilio && (value == null || value.trim().isEmpty)) {
               return 'Ingresa tu dirección de entrega.';
             }
 
@@ -865,25 +864,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       decoration: BoxDecoration(
         color: const Color(0xFFFFF3E0),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFFFFCC80),
-        ),
+        border: Border.all(color: const Color(0xFFFFCC80)),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.delivery_dining,
-            color: _red,
-            size: 30,
-          ),
+          Icon(Icons.delivery_dining, color: _red, size: 30),
 
           SizedBox(width: 12),
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Costo de envío por confirmar',
@@ -900,11 +892,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   'Puedes registrar tu pedido. '
                   'El costo de entrega se confirmará '
                   'contigo antes del envío.',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 12,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(color: _muted, fontSize: 12, height: 1.4),
                 ),
               ],
             ),
@@ -940,8 +928,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
         _opcionSeleccion(
           titulo: 'Tarjeta',
-          descripcion:
-              'Método seleccionado, pendiente de cobro.',
+          descripcion: 'Método seleccionado, pendiente de cobro.',
           icono: Icons.credit_card,
           seleccionado: _metodoPago == 'Tarjeta',
           onTap: () {
@@ -955,11 +942,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
         _opcionSeleccion(
           titulo: 'Transferencia',
-          descripcion:
-              'Método seleccionado, pendiente de pago.',
+          descripcion: 'Método seleccionado, pendiente de pago.',
           icono: Icons.account_balance_outlined,
-          seleccionado:
-              _metodoPago == 'Transferencia',
+          seleccionado: _metodoPago == 'Transferencia',
           onTap: () {
             setState(() {
               _metodoPago = 'Transferencia';
@@ -994,40 +979,24 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  InputDecoration _inputDecoration(
-    String hint,
-    IconData icono,
-  ) {
+  InputDecoration _inputDecoration(String hint, IconData icono) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(
-        color: _muted,
-        fontSize: 13,
-      ),
-      prefixIcon: Icon(
-        icono,
-        color: _red,
-      ),
+      hintStyle: const TextStyle(color: _muted, fontSize: 13),
+      prefixIcon: Icon(icono, color: _red),
       filled: true,
       fillColor: Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: Color(0xFFE5D8D2),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFE5D8D2)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: Color(0xFFE5D8D2),
-        ),
+        borderSide: const BorderSide(color: Color(0xFFE5D8D2)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(
-          color: _red,
-          width: 2,
-        ),
+        borderSide: const BorderSide(color: _red, width: 2),
       ),
     );
   }
@@ -1045,26 +1014,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
       child: Column(
         children: [
-          _filaTotal(
-            'Subtotal',
-            '\$${_subtotal.toStringAsFixed(2)}',
-          ),
+          _filaTotal('Subtotal', '\$${_subtotal.toStringAsFixed(2)}'),
 
           const SizedBox(height: 10),
 
-          _filaTotal(
-            'Envío',
-            _esDomicilio
-                ? 'Por confirmar'
-                : '\$0.00',
-          ),
+          _filaTotal('Envío', _esDomicilio ? 'Por confirmar' : '\$0.00'),
 
           const Divider(height: 26),
 
           _filaTotal(
-            _esDomicilio
-                ? 'Total sin envío'
-                : 'Total a pagar',
+            _esDomicilio ? 'Total sin envío' : 'Total a pagar',
             '\$${_subtotal.toStringAsFixed(2)} MXN',
             destacado: true,
           ),
@@ -1075,10 +1034,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               'El importe final se confirmará '
               'cuando se determine el costo de entrega.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _muted,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: _muted, fontSize: 12),
             ),
           ],
         ],
@@ -1086,11 +1042,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  Widget _filaTotal(
-    String titulo,
-    String valor, {
-    bool destacado = false,
-  }) {
+  Widget _filaTotal(String titulo, String valor, {bool destacado = false}) {
     return Row(
       children: [
         Expanded(
@@ -1099,9 +1051,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             style: TextStyle(
               color: destacado ? _text : _muted,
               fontSize: destacado ? 17 : 14,
-              fontWeight: destacado
-                  ? FontWeight.w800
-                  : FontWeight.w500,
+              fontWeight: destacado ? FontWeight.w800 : FontWeight.w500,
             ),
           ),
         ),
@@ -1125,9 +1075,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Widget _buildBotonConfirmar() {
     return SafeArea(
       child: Container(
-        padding: const EdgeInsets.fromLTRB(
-          20, 14, 20, 14,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
         decoration: const BoxDecoration(
           color: Colors.white,
           boxShadow: [
@@ -1142,9 +1090,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           height: 54,
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _procesando
-                ? null
-                : _confirmarPedido,
+            onPressed: _procesando ? null : _confirmarPedido,
             style: ElevatedButton.styleFrom(
               backgroundColor: _red,
               foregroundColor: Colors.white,
@@ -1162,8 +1108,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   )
                 : Row(
-                    mainAxisAlignment:
-                        MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         _esDomicilio
@@ -1178,7 +1123,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           _esDomicilio
                               ? 'Confirmar pedido a domicilio'
                               : 'Confirmar pedido · '
-                                  '\$${_subtotal.toStringAsFixed(2)}',
+                                    '\$${_subtotal.toStringAsFixed(2)}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 15,

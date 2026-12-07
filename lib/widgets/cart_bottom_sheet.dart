@@ -5,301 +5,326 @@ class CartSheetItem {
     required this.name,
     required this.quantity,
     required this.totalPrice,
-    this.details = '',
+    this.details = const [],
   });
 
   final String name;
   final int quantity;
-  final int totalPrice;
-  final String details;
+  final num totalPrice;
+  final List<CartSheetDetail> details;
+}
+
+class CartSheetDetail {
+  const CartSheetDetail({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
 }
 
 void showCartBottomSheet({
   required BuildContext context,
-  required int itemCount,
   required List<CartSheetItem> items,
-  required int subtotal,
-  required int total,
-  required String statusLabel,
-  String? additionalLabel,
-  int? additionalAmount,
+  required ValueChanged<int> onDecrease,
+  required Future<void> Function() onConfirm,
 }) {
-  const textColor = Color(0xFF241815);
-  const mutedColor = Color(0xFF7C655C);
-  const redColor = Color(0xFF9F1D0B);
-  const buttonColor = Color(0xFFB7191B);
+  const background = Color(0xFFFFF8F5);
+  const red = Color(0xFF9F1D0B);
+  const text = Color(0xFF241815);
+  const muted = Color(0xFF7C655C);
+  final cartItems = List<CartSheetItem>.of(items);
 
   showModalBottomSheet<void>(
     context: context,
+    showDragHandle: true,
     isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black54,
-    builder: (sheetContext) => SafeArea(
-      top: false,
-      child: Container(
-        height: MediaQuery.sizeOf(sheetContext).height * .74,
-        decoration: const BoxDecoration(
-          color: Color(0xFFFFFDFC),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 48,
-              height: 5,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD8CCC6),
-                borderRadius: BorderRadius.circular(8),
-              ),
+    backgroundColor: background,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => StatefulBuilder(
+      builder: (sheetContext, setModalState) {
+        final itemCount = cartItems.fold<int>(
+          0,
+          (count, item) => count + item.quantity,
+        );
+        final total = cartItems.fold<num>(
+          0,
+          (amount, item) => amount + item.totalPrice,
+        );
+
+        void decreaseItem(int index) {
+          final item = cartItems[index];
+          onDecrease(index);
+          setModalState(() {
+            if (item.quantity <= 1) {
+              cartItems.removeAt(index);
+            } else {
+              final unitPrice = item.totalPrice / item.quantity;
+              cartItems[index] = CartSheetItem(
+                name: item.name,
+                quantity: item.quantity - 1,
+                totalPrice: item.totalPrice - unitPrice,
+                details: item.details,
+              );
+            }
+          });
+        }
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 18, 22, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(
-                        style: const TextStyle(
-                          color: textColor,
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                        ),
-                        children: [
-                          const TextSpan(text: 'Tu carrito '),
-                          TextSpan(
-                            text: '($itemCount)',
-                            style: const TextStyle(color: redColor),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF5DD),
-                      border: Border.all(color: const Color(0xFFFFD98A)),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      statusLabel,
-                      style: const TextStyle(
-                        color: Color(0xFF8A5A00),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(height: 22),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${item.quantity} × ${item.name}',
-                              style: const TextStyle(
-                                color: textColor,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            if (item.details.isNotEmpty) ...[
-                              const SizedBox(height: 5),
-                              Text(
-                                item.details,
-                                style: const TextStyle(
-                                  color: mutedColor,
-                                  fontSize: 12,
-                                  height: 1.45,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        '\$${item.totalPrice}',
-                        style: const TextStyle(
-                          color: textColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 22, 4),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _summaryRow(
-                    'Subtotal platillos',
-                    '\$${subtotal.toStringAsFixed(2)}',
-                    mutedColor,
-                  ),
-                  if (additionalLabel != null) ...[
-                    const SizedBox(height: 6),
-                    _summaryRow(
-                      additionalLabel,
-                      additionalAmount == null || additionalAmount == 0
-                          ? 'Incluido gratis'
-                          : '\$${additionalAmount.toStringAsFixed(2)}',
-                      mutedColor,
+                  Text(
+                    'Tu carrito ($itemCount)',
+                    style: const TextStyle(
+                      color: text,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
                     ),
-                  ],
+                  ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Total a pagar:',
-                          style: TextStyle(
-                            color: textColor,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
+                  if (cartItems.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(child: Text('Tu carrito está vacío.')),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: cartItems.length,
+                        itemBuilder: (context, index) {
+                          final item = cartItems[index];
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: const Color(0xFFEFE3DD),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${item.quantity} × ${item.name}',
+                                        style: const TextStyle(
+                                          color: text,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: item.quantity > 1
+                                          ? 'Quitar una unidad'
+                                          : 'Quitar producto',
+                                      icon: Icon(
+                                        item.quantity > 1
+                                            ? Icons.remove_circle_outline
+                                            : Icons.delete_outline,
+                                        color: red,
+                                      ),
+                                      onPressed: () => decreaseItem(index),
+                                    ),
+                                  ],
+                                ),
+                                for (final detail in item.details)
+                                  _cartDetailLine(detail, muted, red),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    '\$${item.totalPrice.toStringAsFixed(2)} MXN',
+                                    style: const TextStyle(
+                                      color: red,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  const Divider(),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'Total: \$${total.toStringAsFixed(2)} MXN',
+                      style: const TextStyle(
+                        color: red,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (cartItems.isNotEmpty) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: Material(
+                        color: const Color(0xFFBE2D13),
+                        borderRadius: BorderRadius.circular(16),
+                        elevation: 4,
+                        shadowColor: const Color(0x40BE2D13),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () async {
+                            Navigator.pop(sheetContext);
+                            await onConfirm();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.20),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.check_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'CONFIRMAR PEDIDO',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      SizedBox(height: 3),
+                                      Text(
+                                        'Para llevar o domicilio',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF9F210C),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '\$${total.toStringAsFixed(2)} MXN',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                      Text(
-                        'Total: \$$total MXN',
-                        style: const TextStyle(
-                          color: redColor,
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: red,
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: red, width: 1.2),
+                        padding: const EdgeInsets.all(14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                    ],
+                      child: const Text(
+                        'Seguir comprando',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    showDialog<void>(
-                      context: sheetContext,
-                      builder: (dialogContext) => AlertDialog(
-                        title: const Text('Pedidos no disponibles'),
-                        content: const Text(
-                          'La confirmación de pedidos aún no está disponible.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(dialogContext),
-                            child: const Text('Entendido'),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: buttonColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 13,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    elevation: 3,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.check_circle_outline, size: 25),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'CONFIRMAR PEDIDO',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              "Recoger en sucursal Duke's",
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '\$$total MXN',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.chevron_right, size: 22),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            TextButton.icon(
-              onPressed: () => Navigator.pop(sheetContext),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Agregar más platillos al carrito'),
-              style: TextButton.styleFrom(
-                foregroundColor: textColor,
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            SizedBox(height: MediaQuery.paddingOf(sheetContext).bottom + 4),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     ),
   );
 }
 
-Widget _summaryRow(String label, String value, Color color) {
-  return Row(
-    children: [
-      Expanded(
-        child: Text(label, style: TextStyle(color: color, fontSize: 12)),
-      ),
-      Text(
-        value,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+Widget _cartDetailLine(CartSheetDetail detail, Color muted, Color red) {
+  return Padding(
+    padding: const EdgeInsets.only(top: 5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(detail.icon, size: 17, color: red),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${detail.label}: ',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(text: detail.value),
+              ],
+            ),
+            style: TextStyle(color: muted, fontSize: 13, height: 1.3),
+          ),
         ),
-      ),
-    ],
+      ],
+    ),
   );
 }

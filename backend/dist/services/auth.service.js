@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.iniciarSesion = exports.registrarUsuario = void 0;
+exports.obtenerPerfil = exports.iniciarSesion = exports.registrarUsuario = void 0;
 const database_1 = require("../config/database");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -66,10 +66,10 @@ const iniciarSesion = async (identificador, password) => {
             password_hash,
             rol,
             estado
-         FROM usuarios
-         WHERE LOWER(correo) = LOWER($1)
-            OR LOWER(nombre_usuario) = LOWER($1)
-         LIMIT 1`, [identificador.trim()]);
+        FROM usuarios
+        WHERE LOWER(correo) = LOWER($1)
+           OR LOWER(nombre_usuario) = LOWER($1)
+        LIMIT 1`, [identificador.trim()]);
     if (resultado.rows.length === 0) {
         throw new Error("Usuario o contraseña incorrectos.");
     }
@@ -99,3 +99,22 @@ const iniciarSesion = async (identificador, password) => {
     };
 };
 exports.iniciarSesion = iniciarSesion;
+// ==========================================
+// OBTENER PERFIL DEL USUARIO
+// ==========================================
+const obtenerPerfil = async (idUsuario) => {
+    const resultado = await database_1.pool.query(`SELECT
+            id_usuario,
+            nombre_usuario,
+            nombre_completo,
+            correo,
+            telefono,
+            rol,
+            estado,
+            fecha_creacion
+        FROM public.usuarios
+        WHERE id_usuario = $1
+          AND estado = 'Activo'`, [idUsuario]);
+    return resultado.rows[0] ?? null;
+};
+exports.obtenerPerfil = obtenerPerfil;

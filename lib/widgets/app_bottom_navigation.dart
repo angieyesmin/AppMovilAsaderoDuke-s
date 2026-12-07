@@ -1,5 +1,7 @@
-
 import 'package:flutter/material.dart';
+
+import '../config/routes.dart';
+import '../services/auth_service.dart';
 
 class AppBottomNavigation extends StatelessWidget {
   const AppBottomNavigation({
@@ -11,17 +13,33 @@ class AppBottomNavigation extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
-  static const _labels = [
-    'Inicio',
-    'Menú',
-    'Nosotros',
-  ];
+  static const _labels = ['Menú', 'Nosotros', 'Mis pedidos'];
 
   static const _icons = [
-    Icons.home_outlined,
     Icons.restaurant_menu,
     Icons.outdoor_grill_outlined,
+    Icons.receipt_long_outlined,
   ];
+
+  void _handleTap(BuildContext context, int index) {
+    if (index != 2) {
+      onTap(index);
+      return;
+    }
+
+    if (currentIndex == 2) return;
+
+    if (!AuthService.sesionActiva) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Debes iniciar sesión para consultar tus pedidos.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.of(context).pushNamed(AppRoutes.misPedidos);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,11 +50,7 @@ class AppBottomNavigation extends StatelessWidget {
       height: 62,
       decoration: const BoxDecoration(
         color: Color(0xFFFFFDFC),
-        border: Border(
-          top: BorderSide(
-            color: Color(0xFFEFE3DD),
-          ),
-        ),
+        border: Border(top: BorderSide(color: Color(0xFFEFE3DD))),
       ),
       child: Row(
         children: List.generate(_labels.length, (index) {
@@ -44,7 +58,7 @@ class AppBottomNavigation extends StatelessWidget {
 
           return Expanded(
             child: InkWell(
-              onTap: () => onTap(index),
+              onTap: () => _handleTap(context, index),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -59,9 +73,7 @@ class AppBottomNavigation extends StatelessWidget {
                     style: TextStyle(
                       color: selected ? activeColor : inactiveColor,
                       fontSize: 9,
-                      fontWeight: selected
-                          ? FontWeight.w900
-                          : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w900 : FontWeight.w500,
                     ),
                   ),
                 ],

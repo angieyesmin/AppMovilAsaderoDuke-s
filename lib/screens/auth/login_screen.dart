@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
-import '../home/home_screen.dart';
+
+import '../../config/routes.dart';
 import 'registro_screen.dart';
 import '../../services/auth_service.dart';
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
+
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController correoController =
-      TextEditingController();
-  final TextEditingController passwordController =
-      TextEditingController();
+  final TextEditingController correoController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
   static const Color rojo = Color(0xFFB7191B);
   static const Color naranja = Color(0xFFFF5A0A);
   bool ocultarPassword = true;
@@ -23,9 +24,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (identificador.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Por favor completa todos los campos.',
-          ),
+          content: Text('Por favor completa todos los campos.'),
           backgroundColor: rojo,
         ),
       );
@@ -44,28 +43,15 @@ class _LoginScreenState extends State<LoginScreen> {
       if (token is! String ||
           token.isEmpty ||
           usuario is! Map<String, dynamic>) {
-        throw Exception(
-          'El servidor devolvió una respuesta inválida.',
-        );
+        throw Exception('El servidor devolvió una respuesta inválida.');
       }
       if (!mounted) return;
-      final correoUsuario =
-          usuario['correo']?.toString() ?? identificador;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => HomeScreen(
-            userEmail: correoUsuario,
-          ),
-        ),
-      );
+      Navigator.pushReplacementNamed(context, AppRoutes.menu);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: rojo,
         ),
       );
@@ -77,28 +63,25 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     }
   }
+
   void entrarComoInvitado() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const HomeScreen(),
-      ),
-    );
+    Navigator.pushReplacementNamed(context, AppRoutes.menu);
   }
+
   void irARegistro() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const RegistroScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const RegistroScreen()),
     );
   }
+
   @override
   void dispose() {
     correoController.dispose();
     passwordController.dispose();
     super.dispose();
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -117,10 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0xFF3A120D),
-                          Color(0xFFB7191B),
-                        ],
+                        colors: [Color(0xFF3A120D), Color(0xFFB7191B)],
                       ),
                     ),
                   ),
@@ -151,8 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: 34,
                               decoration: BoxDecoration(
                                 color: naranja,
-                                borderRadius:
-                                    BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Icon(
                                 Icons.local_fire_department,
@@ -201,8 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 offset: const Offset(0, -8),
                 child: Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
                   decoration: const BoxDecoration(
                     color: Color(0xFFFDFCFB),
                     borderRadius: BorderRadius.vertical(
@@ -250,11 +228,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 7),
                       TextField(
                         controller: correoController,
-                        keyboardType:
-                            TextInputType.emailAddress,
+                        keyboardType: TextInputType.emailAddress,
                         decoration: InputDecoration(
-                          hintText:
-                              'ejemplo@correo.com o tu usuario',
+                          hintText: 'ejemplo@correo.com o tu usuario',
                           hintStyle: const TextStyle(
                             color: Color(0xFFA4A0A0),
                             fontSize: 12,
@@ -266,27 +242,23 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           filled: true,
                           fillColor: Colors.white,
-                          contentPadding:
-                              const EdgeInsets.symmetric(
+                          contentPadding: const EdgeInsets.symmetric(
                             vertical: 15,
                           ),
                           border: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
                               color: Color(0xFFE7E3E0),
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
                               color: Color(0xFFE7E3E0),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
                               color: rojo,
                               width: 1.3,
@@ -296,8 +268,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 14),
                       Row(
-                        mainAxisAlignment:
-                            MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text(
                             'Contraseña',
@@ -308,12 +279,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           GestureDetector(
                             onTap: () {
-                              ScaffoldMessenger.of(context)
-                                  .showSnackBar(
+                              ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text(
-                                    'Recuperación de contraseña',
-                                  ),
+                                  content: Text('Recuperación de contraseña'),
                                 ),
                               );
                             },
@@ -334,9 +302,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         obscureText: ocultarPassword,
                         decoration: InputDecoration(
                           hintText: '••••••••••••',
-                          hintStyle: const TextStyle(
-                            color: Color(0xFFA4A0A0),
-                          ),
+                          hintStyle: const TextStyle(color: Color(0xFFA4A0A0)),
                           prefixIcon: const Icon(
                             Icons.lock,
                             size: 17,
@@ -345,8 +311,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           suffixIcon: IconButton(
                             onPressed: () {
                               setState(() {
-                                ocultarPassword =
-                                    !ocultarPassword;
+                                ocultarPassword = !ocultarPassword;
                               });
                             },
                             icon: Icon(
@@ -359,27 +324,23 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           filled: true,
                           fillColor: Colors.white,
-                          contentPadding:
-                              const EdgeInsets.symmetric(
+                          contentPadding: const EdgeInsets.symmetric(
                             vertical: 15,
                           ),
                           border: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
                               color: Color(0xFFE7E3E0),
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
                               color: Color(0xFFE7E3E0),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             borderSide: const BorderSide(
                               color: rojo,
                               width: 1.3,
@@ -392,18 +353,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         height: 54,
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: iniciandoSesion
-                              ? null
-                              : iniciarSesion,
+                          onPressed: iniciandoSesion ? null : iniciarSesion,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: rojo,
                             foregroundColor: Colors.white,
                             elevation: 8,
-                            shadowColor:
-                                rojo.withValues(alpha: 0.3),
+                            shadowColor: rojo.withValues(alpha: 0.3),
                             shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(15),
+                              borderRadius: BorderRadius.circular(15),
                             ),
                           ),
                           child: iniciandoSesion
@@ -421,30 +378,23 @@ class _LoginScreenState extends State<LoginScreen> {
                                       height: 30,
                                       width: 30,
                                       decoration: BoxDecoration(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.15),
-                                        borderRadius:
-                                            BorderRadius.circular(8),
+                                        color: Colors.white.withValues(
+                                          alpha: 0.15,
+                                        ),
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: const Icon(
-                                        Icons.login,
-                                        size: 19,
-                                      ),
+                                      child: const Icon(Icons.login, size: 19),
                                     ),
                                     const SizedBox(width: 12),
                                     const Text(
                                       'Iniciar Sesión',
                                       style: TextStyle(
                                         fontSize: 14,
-                                        fontWeight:
-                                            FontWeight.w900,
+                                        fontWeight: FontWeight.w900,
                                       ),
                                     ),
                                     const Spacer(),
-                                    const Icon(
-                                      Icons.arrow_forward,
-                                      size: 22,
-                                    ),
+                                    const Icon(Icons.arrow_forward, size: 22),
                                   ],
                                 ),
                         ),
@@ -460,12 +410,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             foregroundColor: Colors.white,
                             elevation: 3,
                             shape: RoundedRectangleBorder(
-                              borderRadius:
-                                  BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 11),
                           ),
                           child: Row(
                             children: [
@@ -473,23 +420,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                 height: 31,
                                 width: 31,
                                 decoration: BoxDecoration(
-                                  color: Colors.white
-                                      .withValues(alpha: 0.2),
-                                  borderRadius:
-                                      BorderRadius.circular(8),
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: const Icon(
-                                  Icons.restaurant,
-                                  size: 18,
-                                ),
+                                child: const Icon(Icons.restaurant, size: 18),
                               ),
                               const SizedBox(width: 9),
                               const Expanded(
                                 child: Column(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.center,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       'Pedir a Domicilio como Invitado',
@@ -506,10 +446,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ],
                                 ),
                               ),
-                              const Icon(
-                                Icons.chevron_right,
-                                size: 23,
-                              ),
+                              const Icon(Icons.chevron_right, size: 23),
                             ],
                           ),
                         ),
@@ -546,31 +483,20 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               Container(
                 width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(vertical: 9),
+                padding: const EdgeInsets.symmetric(vertical: 9),
                 decoration: const BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: Color(0xFFECE8E5),
-                    ),
-                  ),
+                  border: Border(top: BorderSide(color: Color(0xFFECE8E5))),
                 ),
                 child: const Column(
                   children: [
                     Text(
                       'Cortes Premium  •  Costillas BBQ  •  Ahumados',
-                      style: TextStyle(
-                        color: Color(0xFF999999),
-                        fontSize: 10,
-                      ),
+                      style: TextStyle(color: Color(0xFF999999), fontSize: 10),
                     ),
                     SizedBox(height: 5),
                     Text(
                       '© 2026 Asadero Duke’s. Todos los derechos reservados.',
-                      style: TextStyle(
-                        color: Color(0xFF777777),
-                        fontSize: 9,
-                      ),
+                      style: TextStyle(color: Color(0xFF777777), fontSize: 9),
                     ),
                   ],
                 ),

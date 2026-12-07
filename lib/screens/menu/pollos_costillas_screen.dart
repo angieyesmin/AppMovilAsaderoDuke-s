@@ -1,22 +1,30 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:app_asadero_dukes/config/routes.dart';
 import 'package:app_asadero_dukes/models/menu_item.dart';
 import 'package:app_asadero_dukes/services/menu_service.dart';
 import 'package:app_asadero_dukes/screens/menu/dish_detail_screen.dart';
 import 'package:app_asadero_dukes/screens/menu/checkout_screen.dart';
+import 'package:app_asadero_dukes/widgets/app_brand_widgets.dart';
 import 'package:app_asadero_dukes/widgets/app_bottom_navigation.dart';
+import 'package:app_asadero_dukes/widgets/menu_product_image.dart';
+
+enum MenuCategory { pollosAsados, costillasALaLena }
 
 class PollosCostillasScreen extends StatefulWidget {
-  const PollosCostillasScreen({super.key});
+  const PollosCostillasScreen({
+    super.key,
+    this.category = MenuCategory.pollosAsados,
+  });
+
+  final MenuCategory category;
 
   @override
-  State<PollosCostillasScreen> createState() =>
-      _PollosCostillasScreenState();
+  State<PollosCostillasScreen> createState() => _PollosCostillasScreenState();
 }
 
-class _PollosCostillasScreenState
-    extends State<PollosCostillasScreen> {
+class _PollosCostillasScreenState extends State<PollosCostillasScreen> {
   static const Color _background = Color(0xFFF8F1EE);
   static const Color _red = Color(0xFF9F1D0B);
   static const Color _redDark = Color(0xFFB7191B);
@@ -33,15 +41,17 @@ class _PollosCostillasScreenState
   bool _cargando = true;
   String? _error;
 
-  String _selectedFilter = 'Todos';
-
   final List<CustomizedDishOrder> _cartOrders = [];
 
-  List<String> get _filters => [
-        'Todos (${_platillos.length})',
-        'Pollos Asados',
-        'Costillas a la Leña',
-      ];
+  String get _categoryTitle => switch (widget.category) {
+    MenuCategory.pollosAsados => 'Pollos Asados',
+    MenuCategory.costillasALaLena => 'Costillas a la Leña',
+  };
+
+  String get _categoryKeyword => switch (widget.category) {
+    MenuCategory.pollosAsados => 'pollo',
+    MenuCategory.costillasALaLena => 'costilla',
+  };
 
   @override
   void initState() {
@@ -62,22 +72,41 @@ class _PollosCostillasScreenState
     if (!mounted || _consultando) return;
     _consultando = true;
     if (!silencioso) {
-      setState(() { _cargando = true; _error = null; });
+      setState(() {
+        _cargando = true;
+        _error = null;
+      });
     }
     try {
       final categorias = await MenuService.obtenerCategorias();
-      final ids = categorias.map((c) => c.idCategoria).toSet();
-      final productos = await MenuService.obtenerProductos(incluirInactivos: true);
+      final ids = categorias
+          .where(
+            (categoria) =>
+                categoria.nombre.toLowerCase().contains(_categoryKeyword),
+          )
+          .map((categoria) => categoria.idCategoria)
+          .toSet();
+      if (ids.isEmpty) {
+        throw Exception('No se encontró la categoría $_categoryTitle.');
+      }
+
+      final productos = await MenuService.obtenerProductos(
+        incluirInactivos: true,
+      );
       if (!mounted) return;
       setState(() {
-        _platillos = productos.where((p) => ids.contains(p.idCategoria) &&
-            (p.idCategoria == 1 || p.idCategoria == 2)).toList();
+        _platillos = productos
+            .where((producto) => ids.contains(producto.idCategoria))
+            .toList();
         _error = null;
         _cargando = false;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() { _error = error.toString(); _cargando = false; });
+      setState(() {
+        _error = error.toString();
+        _cargando = false;
+      });
     } finally {
       _consultando = false;
     }
@@ -90,41 +119,20 @@ class _PollosCostillasScreenState
       throw Exception('La categoría ya no está disponible.');
     }
     if (actual.price != dish.price) {
-      throw Exception('El precio cambió. Elimina el producto del carrito y vuelve a seleccionarlo.');
+      throw Exception(
+        'El precio cambió. Elimina el producto del carrito y vuelve a seleccionarlo.',
+      );
     }
     return actual;
   }
 
   // Cantidad total de productos del carrito.
-  int get _cartCount => _cartOrders.fold<int>(
-        0,
-        (total, order) => total + order.quantity,
-      );
+  int get _cartCount =>
+      _cartOrders.fold<int>(0, (total, order) => total + order.quantity);
 
   // Precio total del carrito.
-  num get _cartTotal => _cartOrders.fold<num>(
-        0,
-        (total, order) => total + order.totalPrice,
-      );
-
-  // Filtrar productos por categoría.
-  List<MenuItem> get _filteredDishes {
-    if (_selectedFilter.startsWith('Todos')) {
-      return _platillos;
-    }
-
-    return _platillos.where((dish) {
-      if (_selectedFilter == 'Pollos Asados') {
-        return dish.idCategoria == 1;
-      }
-
-      if (_selectedFilter == 'Costillas a la Leña') {
-        return dish.idCategoria == 2;
-      }
-
-      return false;
-    }).toList();
-  }
+  num get _cartTotal =>
+      _cartOrders.fold<num>(0, (total, order) => total + order.totalPrice);
 
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -138,14 +146,16 @@ class _PollosCostillasScreenState
 
   // Abrir pantalla de personalización.
   Future<void> _openDishDetails(MenuItem dish) async {
-    if (!dish.activo) { _showMessage('Producto agotado.'); return; }
-    final order = await Navigator.of(context)
-        .push<CustomizedDishOrder>(
+    if (!dish.activo) {
+      _showMessage('Producto agotado.');
+      return;
+    }
+    final order = await Navigator.of(context).push<CustomizedDishOrder>(
       MaterialPageRoute(
         builder: (_) => DishDetailScreen(
           dish: dish,
           onNavigateToTab: (index) {
-            if (index == 1) {
+            if (index == 0) {
               Navigator.pop(context);
             } else {
               _navigateToTab(index);
@@ -171,8 +181,22 @@ class _PollosCostillasScreenState
         extras: const <String, int>{},
         notes: '',
         totalPrice: dish.price,
+        baseUnitPrice: dish.price,
       ),
     );
+  }
+
+  bool _canCombineOrders(
+    CustomizedDishOrder first,
+    CustomizedDishOrder second,
+  ) {
+    return first.dish.idProducto == second.dish.idProducto &&
+        first.marinade == second.marinade &&
+        first.cooking == second.cooking &&
+        first.notes == second.notes &&
+        first.baseUnitPrice == second.baseUnitPrice &&
+        first.extras.isEmpty &&
+        second.extras.isEmpty;
   }
 
   Future<void> _addOrderToCart(CustomizedDishOrder order) async {
@@ -184,21 +208,60 @@ class _PollosCostillasScreenState
     }
     if (!mounted) return;
     setState(() {
-      _cartOrders.add(order);
+      final index = _cartOrders.indexWhere(
+        (existing) => _canCombineOrders(existing, order),
+      );
+      if (index == -1) {
+        _cartOrders.add(order);
+      } else {
+        final existing = _cartOrders[index];
+        _cartOrders[index] = CustomizedDishOrder(
+          dish: existing.dish,
+          quantity: existing.quantity + order.quantity,
+          marinade: existing.marinade,
+          cooking: existing.cooking,
+          extras: existing.extras,
+          notes: existing.notes,
+          totalPrice: existing.totalPrice + order.totalPrice,
+          baseUnitPrice: existing.baseUnitPrice ?? order.baseUnitPrice,
+        );
+      }
     });
 
     _showMessage(
-      '${order.quantity} ${order.dish.name} agregado(s) al carrito.',
+      'Se agregó ${order.quantity} × ${order.dish.name} al carrito.',
     );
+  }
+
+  void _removeOneOrder(int index, StateSetter setModalState) {
+    if (index < 0 || index >= _cartOrders.length) return;
+    setState(() {
+      final order = _cartOrders[index];
+      if (order.quantity <= 1) {
+        _cartOrders.removeAt(index);
+      } else {
+        final unitPrice =
+            order.baseUnitPrice ?? order.totalPrice / order.quantity;
+        _cartOrders[index] = CustomizedDishOrder(
+          dish: order.dish,
+          quantity: order.quantity - 1,
+          marinade: order.marinade,
+          cooking: order.cooking,
+          extras: order.extras,
+          notes: order.notes,
+          totalPrice: order.totalPrice - unitPrice,
+          baseUnitPrice: order.baseUnitPrice,
+        );
+      }
+    });
+    setModalState(() {});
   }
 
   // ==========================================
   // CONFIRMAR PEDIDO
   // ==========================================
 
-  Future<void> _confirmarPedido(
-    BuildContext sheetContext,
-  ) async {
+  Future<void> _confirmarPedido(BuildContext sheetContext) async {
     if (_cartOrders.isEmpty) {
       _showMessage('Tu carrito está vacío.');
       return;
@@ -206,9 +269,7 @@ class _PollosCostillasScreenState
 
     if (_confirmando) return;
     _confirmando = true;
-    final pedidos = List<CustomizedDishOrder>.of(
-      _cartOrders,
-    );
+    final pedidos = List<CustomizedDishOrder>.of(_cartOrders);
 
     try {
       for (final pedido in pedidos) {
@@ -226,11 +287,7 @@ class _PollosCostillasScreenState
 
     // Abrir la pantalla de confirmación.
     final confirmado = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => CheckoutScreen(
-          orders: pedidos,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => CheckoutScreen(orders: pedidos)),
     );
 
     if (!mounted) return;
@@ -242,16 +299,12 @@ class _PollosCostillasScreenState
         _cartOrders.clear();
       });
 
-      _showMessage(
-        '¡Tu pedido se registró correctamente!',
-      );
+      _showMessage('¡Tu pedido se registró correctamente!');
     }
   }
 
   // Diseño del botón de confirmar pedido.
-  Widget _buildConfirmOrderButton(
-    BuildContext sheetContext,
-  ) {
+  Widget _buildConfirmOrderButton(BuildContext sheetContext) {
     return SizedBox(
       width: double.infinity,
       child: Material(
@@ -263,21 +316,15 @@ class _PollosCostillasScreenState
         child: InkWell(
           onTap: () => _confirmarPedido(sheetContext),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
                 Container(
                   width: 34,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(
-                      alpha: 0.20,
-                    ),
-                    borderRadius:
-                        BorderRadius.circular(12),
+                    color: Colors.white.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.check_rounded,
@@ -290,8 +337,7 @@ class _PollosCostillasScreenState
 
                 const Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
@@ -326,8 +372,7 @@ class _PollosCostillasScreenState
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF9F210C),
-                    borderRadius:
-                        BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     '\$${_cartTotal.toStringAsFixed(2)} MXN',
@@ -370,27 +415,20 @@ class _PollosCostillasScreenState
       isScrollControlled: true,
       backgroundColor: _background,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => StatefulBuilder(
         builder: (sheetContext, setModalState) {
           return SafeArea(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight:
-                    MediaQuery.of(sheetContext).size.height *
-                        0.75,
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
               ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  20, 0, 20, 20,
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Tu carrito ($_cartCount)',
@@ -406,11 +444,7 @@ class _PollosCostillasScreenState
                     if (_cartOrders.isEmpty)
                       const Padding(
                         padding: EdgeInsets.all(20),
-                        child: Center(
-                          child: Text(
-                            'Tu carrito está vacío.',
-                          ),
-                        ),
+                        child: Center(child: Text('Tu carrito está vacío.')),
                       )
                     else
                       Flexible(
@@ -418,63 +452,88 @@ class _PollosCostillasScreenState
                           shrinkWrap: true,
                           itemCount: _cartOrders.length,
                           itemBuilder: (context, index) {
-                            final order =
-                                _cartOrders[index];
+                            final order = _cartOrders[index];
 
-                            return ListTile(
-                              contentPadding:
-                                  EdgeInsets.zero,
-                              title: Text(
-                                '${order.quantity} × ${order.dish.name}',
-                                style: const TextStyle(
-                                  fontWeight:
-                                      FontWeight.w700,
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(0xFFEFE3DD),
                                 ),
                               ),
-                              subtitle: Text(
-                                [
-                                  '${order.marinade} · ${order.cooking}',
-
-                                  if (order.extras.isNotEmpty)
-                                    order.extras.entries
-                                        .map(
-                                          (extra) =>
-                                              '${extra.value} × ${extra.key}',
-                                        )
-                                        .join(', '),
-
-                                  if (order.notes.isNotEmpty)
-                                    'Nota: ${order.notes}',
-                                ].join('\n'),
-                                maxLines: 3,
-                                overflow:
-                                    TextOverflow.ellipsis,
-                              ),
-                              trailing: Row(
-                                mainAxisSize:
-                                    MainAxisSize.min,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    '\$${order.totalPrice.toStringAsFixed(2)}',
-                                    style: const TextStyle(
-                                      fontWeight:
-                                          FontWeight.w700,
-                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '${order.quantity} × ${order.dish.name}',
+                                          style: const TextStyle(
+                                            color: _text,
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: order.quantity > 1
+                                            ? 'Quitar una unidad'
+                                            : 'Quitar producto',
+                                        icon: Icon(
+                                          order.quantity > 1
+                                              ? Icons.remove_circle_outline
+                                              : Icons.delete_outline,
+                                          color: _red,
+                                        ),
+                                        onPressed: () => _removeOneOrder(
+                                          index,
+                                          setModalState,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.delete_outline,
-                                      color: _red,
+                                  _cartDetailLine(
+                                    Icons.restaurant_menu,
+                                    'Marinado',
+                                    order.marinade,
+                                  ),
+                                  _cartDetailLine(
+                                    Icons.outdoor_grill,
+                                    'Cocción',
+                                    order.cooking,
+                                  ),
+                                  if (order.extras.isNotEmpty)
+                                    _cartDetailLine(
+                                      Icons.add_circle_outline,
+                                      'Extras',
+                                      order.extras.entries
+                                          .map(
+                                            (extra) =>
+                                                '${extra.value} × ${extra.key}',
+                                          )
+                                          .join(', '),
                                     ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _cartOrders
-                                            .removeAt(index);
-                                      });
-
-                                      setModalState(() {});
-                                    },
+                                  if (order.notes.isNotEmpty)
+                                    _cartDetailLine(
+                                      Icons.notes_outlined,
+                                      'Nota',
+                                      order.notes,
+                                    ),
+                                  const SizedBox(height: 8),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Text(
+                                      '\$${order.totalPrice.toStringAsFixed(2)} MXN',
+                                      style: const TextStyle(
+                                        color: _red,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -501,9 +560,7 @@ class _PollosCostillasScreenState
 
                     // Nuevo botón de confirmar pedido.
                     if (_cartOrders.isNotEmpty) ...[
-                      _buildConfirmOrderButton(
-                        sheetContext,
-                      ),
+                      _buildConfirmOrderButton(sheetContext),
 
                       const SizedBox(height: 12),
                     ],
@@ -518,22 +575,15 @@ class _PollosCostillasScreenState
                         style: OutlinedButton.styleFrom(
                           foregroundColor: _red,
                           backgroundColor: Colors.white,
-                          side: const BorderSide(
-                            color: _red,
-                            width: 1.2,
-                          ),
-                          padding:
-                              const EdgeInsets.all(14),
+                          side: const BorderSide(color: _red, width: 1.2),
+                          padding: const EdgeInsets.all(14),
                           shape: RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: const Text(
                           'Seguir comprando',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
@@ -547,22 +597,42 @@ class _PollosCostillasScreenState
     );
   }
 
+  Widget _cartDetailLine(IconData icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: _red),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '$label: ',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: value),
+                ],
+              ),
+              style: const TextStyle(color: _muted, fontSize: 13, height: 1.3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Navegación inferior.
   void _navigateToTab(int index) {
     final route = switch (index) {
-      0 => AppRoutes.home,
-      1 => AppRoutes.menu,
-      2 => AppRoutes.nosotros,
+      0 => AppRoutes.menu,
+      1 => AppRoutes.nosotros,
       _ => null,
     };
-
-    if (route != null && index != 1) {
+    if (route != null && index != 0) {
       Navigator.pushReplacementNamed(context, route);
-      return;
-    }
-
-    if (index == 3) {
-      _showMessage('Próximamente: contacto.');
     }
   }
 
@@ -579,14 +649,10 @@ class _PollosCostillasScreenState
           color: _red,
           onRefresh: _cargarProductos,
           child: SingleChildScrollView(
-            physics:
-                const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              20, 0, 20, 28,
-            ),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 6),
 
@@ -617,12 +683,11 @@ class _PollosCostillasScreenState
 
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Pollos & Costillas',
-                            style: TextStyle(
+                          Text(
+                            _categoryTitle,
+                            style: const TextStyle(
                               color: _text,
                               fontSize: 19,
                               fontWeight: FontWeight.w800,
@@ -633,11 +698,7 @@ class _PollosCostillasScreenState
 
                           Row(
                             children: [
-                              const Icon(
-                                Icons.circle,
-                                color: _orange,
-                                size: 9,
-                              ),
+                              const Icon(Icons.circle, color: _orange, size: 9),
 
                               const SizedBox(width: 5),
 
@@ -647,13 +708,11 @@ class _PollosCostillasScreenState
                                       ? 'Cargando productos...'
                                       : 'Al carbón • ${_platillos.length} opciones',
                                   maxLines: 1,
-                                  overflow:
-                                      TextOverflow.ellipsis,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: _muted,
                                     fontSize: 12,
-                                    fontWeight:
-                                        FontWeight.w500,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -689,10 +748,8 @@ class _PollosCostillasScreenState
                             right: -3,
                             top: -3,
                             child: Container(
-                              padding:
-                                  const EdgeInsets.all(4),
-                              decoration:
-                                  const BoxDecoration(
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
                                 color: _red,
                                 shape: BoxShape.circle,
                               ),
@@ -701,8 +758,7 @@ class _PollosCostillasScreenState
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 10,
-                                  fontWeight:
-                                      FontWeight.w800,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
@@ -718,36 +774,26 @@ class _PollosCostillasScreenState
 
                 const SizedBox(height: 16),
 
-                _buildFilterTabs(),
-
-                const SizedBox(height: 14),
-
                 // Productos dinámicos.
                 if (_cargando)
                   const Center(
                     child: Padding(
                       padding: EdgeInsets.all(40),
-                      child: CircularProgressIndicator(
-                        color: _red,
-                      ),
+                      child: CircularProgressIndicator(color: _red),
                     ),
                   )
                 else if (_error != null)
                   _buildError()
-                else if (_filteredDishes.isEmpty)
+                else if (_platillos.isEmpty)
                   _buildEmptyProducts()
                 else
-                  ..._filteredDishes.map(
+                  ..._platillos.map(
                     (dish) => Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: 16,
-                      ),
+                      padding: const EdgeInsets.only(bottom: 16),
                       child: _DishCard(
                         dish: dish,
-                        onTap: () =>
-                            _openDishDetails(dish),
-                        onAdd: () =>
-                            _addDishToCart(dish),
+                        onTap: () => _openDishDetails(dish),
+                        onAdd: () => _addDishToCart(dish),
                       ),
                     ),
                   ),
@@ -762,7 +808,7 @@ class _PollosCostillasScreenState
       ),
 
       bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
+        currentIndex: 0,
         onTap: _navigateToTab,
       ),
     );
@@ -779,11 +825,7 @@ class _PollosCostillasScreenState
       ),
       child: Column(
         children: [
-          const Icon(
-            Icons.cloud_off_outlined,
-            color: _red,
-            size: 42,
-          ),
+          const Icon(Icons.cloud_off_outlined, color: _red, size: 42),
 
           const SizedBox(height: 12),
 
@@ -802,10 +844,7 @@ class _PollosCostillasScreenState
           Text(
             _error ?? 'Error de conexión.',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: _muted,
-              fontSize: 12,
-            ),
+            style: const TextStyle(color: _muted, fontSize: 12),
           ),
 
           const SizedBox(height: 14),
@@ -835,21 +874,14 @@ class _PollosCostillasScreenState
       ),
       child: const Column(
         children: [
-          Icon(
-            Icons.restaurant_menu,
-            color: _muted,
-            size: 42,
-          ),
+          Icon(Icons.restaurant_menu, color: _muted, size: 42),
 
           SizedBox(height: 12),
 
           Text(
             'No hay productos disponibles.',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _text,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: _text, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -862,70 +894,42 @@ class _PollosCostillasScreenState
       padding: const EdgeInsets.only(top: 2),
       child: Row(
         children: [
+          const AppBrandLogo(),
+          const SizedBox(width: 8),
+
           const Expanded(
-            child: Text(
-              "Asadero Duke's",
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: _text,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  "Duke's",
+                  style: TextStyle(
+                    color: _red,
+                    fontSize: 19,
+                    height: 1.05,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+
+                SizedBox(height: 2),
+
+                Text(
+                  'MENÚ',
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ],
             ),
-          ),
-
-          const Column(
-            crossAxisAlignment:
-                CrossAxisAlignment.center,
-            children: [
-              Text(
-                "Duke's",
-                style: TextStyle(
-                  color: _red,
-                  fontSize: 19,
-                  height: 1.05,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-
-              SizedBox(height: 2),
-
-              Text(
-                'MENÚ',
-                style: TextStyle(
-                  color: _text,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ],
           ),
 
           const SizedBox(width: 20),
 
-          const Icon(
-            Icons.local_fire_department_outlined,
-            color: _text,
-            size: 20,
-          ),
-
-          const SizedBox(width: 16),
-
-          Container(
-            width: 34,
-            height: 34,
-            decoration: const BoxDecoration(
-              color: _red,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.person,
-              color: Colors.white,
-              size: 18,
-            ),
-          ),
+          AppProfileButton(onPressed: () => openUserProfile(context)),
         ],
       ),
     );
@@ -960,12 +964,10 @@ class _PollosCostillasScreenState
 
           Expanded(
             child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  crossAxisAlignment:
-                      WrapCrossAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 6,
                   runSpacing: 4,
                   children: [
@@ -979,15 +981,13 @@ class _PollosCostillasScreenState
                     ),
 
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFE2A6),
-                        borderRadius:
-                            BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Text(
                         'Marinado Artesanal',
@@ -1005,94 +1005,12 @@ class _PollosCostillasScreenState
 
                 const Text(
                   'Todas nuestras órdenes incluyen guarniciones caseras calientes y salsas tatemadas al carbón.',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 11,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(color: _muted, fontSize: 11, height: 1.4),
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // Filtros de productos.
-  Widget _buildFilterTabs() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: List.generate(
-          _filters.length,
-          (index) {
-            final filter = _filters[index];
-
-            final selected = filter.startsWith('Todos')
-                ? _selectedFilter.startsWith('Todos')
-                : filter == _selectedFilter;
-
-            final icon = switch (filter) {
-              'Pollos Asados' => '🍗',
-              'Costillas a la Leña' => '🔥',
-              _ => null,
-            };
-
-            return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _selectedFilter =
-                        filter.startsWith('Todos')
-                            ? 'Todos'
-                            : filter;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? _red
-                        : const Color(0xFFF7ECE6),
-                    borderRadius:
-                        BorderRadius.circular(22),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) ...[
-                        Text(
-                          icon,
-                          style: const TextStyle(
-                            fontSize: 11,
-                          ),
-                        ),
-
-                        const SizedBox(width: 4),
-                      ],
-
-                      Text(
-                        filter,
-                        style: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : _text,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
       ),
     );
   }
@@ -1118,11 +1036,7 @@ class _PollosCostillasScreenState
                   color: Color(0xFFFF9C2D),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.timer_outlined,
-                  color: _red,
-                  size: 20,
-                ),
+                child: const Icon(Icons.timer_outlined, color: _red, size: 20),
               ),
 
               const SizedBox(width: 8),
@@ -1141,17 +1055,10 @@ class _PollosCostillasScreenState
           ),
 
           const Padding(
-            padding: EdgeInsets.only(
-              left: 42,
-              top: 2,
-            ),
+            padding: EdgeInsets.only(left: 42, top: 2),
             child: Text(
               'Las costillas se meten a cocinar al momento para garantizar la máxima frescura y jugosidad al carbón. Por favor considera un tiempo estimado de 15 a 25 min.',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 12,
-                height: 1.5,
-              ),
+              style: TextStyle(color: _muted, fontSize: 12, height: 1.5),
             ),
           ),
 
@@ -1175,10 +1082,7 @@ class _PollosCostillasScreenState
 
   Widget _infoTag(String label) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: const Color(0xFFF0E1D9),
         borderRadius: BorderRadius.circular(6),
@@ -1233,8 +1137,7 @@ class _DishCard extends StatelessWidget {
           child: Column(
             children: [
               Row(
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _DishImage(dish: dish),
 
@@ -1242,8 +1145,7 @@ class _DishCard extends StatelessWidget {
 
                   Expanded(
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
@@ -1251,15 +1153,12 @@ class _DishCard extends StatelessWidget {
                               child: Text(
                                 dish.name,
                                 maxLines: 2,
-                                overflow:
-                                    TextOverflow.ellipsis,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color:
-                                      Color(0xFF241815),
+                                  color: Color(0xFF241815),
                                   fontSize: 17,
                                   height: 1.15,
-                                  fontWeight:
-                                      FontWeight.w800,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
@@ -1277,8 +1176,7 @@ class _DishCard extends StatelessWidget {
                         Text(
                           dish.description,
                           maxLines: 2,
-                          overflow:
-                              TextOverflow.ellipsis,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             color: Color(0xFF7B6760),
                             fontSize: 11,
@@ -1293,31 +1191,25 @@ class _DishCard extends StatelessWidget {
                             Expanded(
                               child: RichText(
                                 maxLines: 1,
-                                overflow:
-                                    TextOverflow.clip,
+                                overflow: TextOverflow.clip,
                                 text: TextSpan(
                                   children: [
                                     TextSpan(
                                       text:
                                           '\$${dish.price.toStringAsFixed(2)}',
-                                      style:
-                                          const TextStyle(
-                                        color: Color(
-                                            0xFF9F1D0B),
+                                      style: const TextStyle(
+                                        color: Color(0xFF9F1D0B),
                                         fontSize: 19,
-                                        fontWeight:
-                                            FontWeight.w900,
+                                        fontWeight: FontWeight.w900,
                                       ),
                                     ),
 
                                     const TextSpan(
                                       text: ' MXN',
                                       style: TextStyle(
-                                        color: Color(
-                                            0xFF241815),
+                                        color: Color(0xFF241815),
                                         fontSize: 9,
-                                        fontWeight:
-                                            FontWeight.w800,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
                                   ],
@@ -1328,37 +1220,25 @@ class _DishCard extends StatelessWidget {
                             SizedBox(
                               height: 32,
                               child: ElevatedButton.icon(
+                                key: ValueKey('dish-add-${dish.idProducto}'),
                                 onPressed: dish.activo ? onAdd : null,
-                                style:
-                                    ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                      const Color(
-                                          0xFF9F1D0B),
-                                  foregroundColor:
-                                      Colors.white,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF9F1D0B),
+                                  foregroundColor: Colors.white,
                                   elevation: 0,
-                                  padding:
-                                      const EdgeInsets
-                                          .symmetric(
+                                  padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
                                   ),
-                                  shape:
-                                      RoundedRectangleBorder(
-                                    borderRadius:
-                                        BorderRadius
-                                            .circular(9),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(9),
                                   ),
                                 ),
-                                icon: const Icon(
-                                  Icons.add,
-                                  size: 16,
-                                ),
+                                icon: const Icon(Icons.add, size: 16),
                                 label: Text(
                                   dish.activo ? 'Agregar' : 'Agotado',
                                   style: const TextStyle(
                                     fontSize: 11,
-                                    fontWeight:
-                                        FontWeight.w800,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
@@ -1374,9 +1254,15 @@ class _DishCard extends StatelessWidget {
               const SizedBox(height: 12),
 
               if (dish.activo) _buildChoiceBar(),
-              Text(dish.activo ? 'Disponible' : 'Agotado',
-                style: TextStyle(color: dish.activo ? Colors.green.shade800 : Colors.red.shade800,
-                  fontWeight: FontWeight.w700)),
+              Text(
+                dish.activo ? 'Disponible' : 'Agotado',
+                style: TextStyle(
+                  color: dish.activo
+                      ? Colors.green.shade800
+                      : Colors.red.shade800,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),
@@ -1386,21 +1272,14 @@ class _DishCard extends StatelessWidget {
 
   Widget _buildChoiceBar() {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 9,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
         color: const Color(0xFFFBF1EB),
         borderRadius: BorderRadius.circular(10),
       ),
       child: const Row(
         children: [
-          Icon(
-            Icons.palette_outlined,
-            color: Color(0xFF783318),
-            size: 14,
-          ),
+          Icon(Icons.palette_outlined, color: Color(0xFF783318), size: 14),
 
           SizedBox(width: 6),
 
@@ -1449,15 +1328,12 @@ class _DishCard extends StatelessWidget {
 // ==========================================
 
 class _DishImage extends StatelessWidget {
-  const _DishImage({
-    required this.dish,
-  });
+  const _DishImage({required this.dish});
 
   final MenuItem dish;
 
   bool get _isChicken =>
-      dish.idCategoria == 1 ||
-      dish.category == 'Pollos Asados';
+      dish.idCategoria == 1 || dish.category.toLowerCase().contains('pollo');
 
   // Imagen alternativa cuando no existe imagen_url.
   Widget _placeholder() {
@@ -1467,21 +1343,13 @@ class _DishImage extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: _isChicken
-              ? const [
-                  Color(0xFFCA8D55),
-                  Color(0xFF4A281C),
-                ]
-              : const [
-                  Color(0xFF755146),
-                  Color(0xFF2E211D),
-                ],
+              ? const [Color(0xFFCA8D55), Color(0xFF4A281C)]
+              : const [Color(0xFF755146), Color(0xFF2E211D)],
         ),
       ),
       child: Center(
         child: Icon(
-          _isChicken
-              ? Icons.restaurant
-              : Icons.outdoor_grill,
+          _isChicken ? Icons.restaurant : Icons.outdoor_grill,
           color: const Color(0xFFFFD29A),
           size: 42,
         ),
@@ -1489,77 +1357,14 @@ class _DishImage extends StatelessWidget {
     );
   }
 
-  
   Widget _buildProductImage() {
-    final imageUrl = (dish.imageUrl ?? '')
-        .trim()
-        .replaceAll('\\', '/');
-
-    // Verificar la dirección recibida del backend.
-    debugPrint(
-      'Producto: ${dish.name} | Imagen: $imageUrl',
+    return MenuProductImage(
+      product: dish,
+      width: 98,
+      height: 98,
+      placeholder: _placeholder(),
     );
-
-    // Producto sin imagen.
-    if (imageUrl.isEmpty) {
-      return _placeholder();
-    }
-
-    // Imagen local de Flutter.
-    if (imageUrl.startsWith('assets/')) {
-      return Image.asset(
-        imageUrl,
-        width: 98,
-        height: 98,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          debugPrint(
-            'Error al cargar imagen local: $imageUrl',
-          );
-
-          debugPrint('Detalle del error: $error');
-
-          return _placeholder();
-        },
-      );
-    }
-
-    // Imagen externa de un servidor.
-    if (imageUrl.startsWith('http://') ||
-        imageUrl.startsWith('https://')) {
-      return Image.network(
-        imageUrl,
-        width: 98,
-        height: 98,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          debugPrint(
-            'Error al cargar imagen externa: $imageUrl',
-          );
-
-          debugPrint('Detalle del error: $error');
-
-          return _placeholder();
-        },
-        loadingBuilder: (
-          context,
-          child,
-          loadingProgress,
-        ) {
-          if (loadingProgress == null) {
-            return child;
-          }
-
-          return _placeholder();
-        },
-      );
-    }
-
-    debugPrint('Dirección de imagen inválida: $imageUrl');
-
-    return _placeholder();
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -1581,16 +1386,10 @@ class _DishImage extends StatelessWidget {
               left: 4,
               bottom: 4,
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(
-                    alpha: 0.92,
-                  ),
-                  borderRadius:
-                      BorderRadius.circular(4),
+                  color: Colors.white.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
                   badge,

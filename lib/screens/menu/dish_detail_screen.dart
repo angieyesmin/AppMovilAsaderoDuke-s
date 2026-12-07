@@ -12,6 +12,7 @@ class CustomizedDishOrder {
     required this.extras,
     required this.notes,
     required this.totalPrice,
+    this.baseUnitPrice,
   });
 
   final MenuItem dish;
@@ -21,6 +22,7 @@ class CustomizedDishOrder {
   final Map<String, int> extras;
   final String notes;
   final num totalPrice;
+  final num? baseUnitPrice;
 }
 
 class DishDetailScreen extends StatefulWidget {
@@ -34,8 +36,7 @@ class DishDetailScreen extends StatefulWidget {
   final ValueChanged<int> onNavigateToTab;
 
   @override
-  State<DishDetailScreen> createState() =>
-      _DishDetailScreenState();
+  State<DishDetailScreen> createState() => _DishDetailScreenState();
 }
 
 class _DishDetailScreenState extends State<DishDetailScreen> {
@@ -89,11 +90,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
       price: 40,
       icon: Icons.local_fire_department_outlined,
     ),
-    _ExtraOption(
-      name: '1/2 Tortillas Extra',
-      price: 20,
-      icon: Icons.flatware,
-    ),
+    _ExtraOption(name: '1/2 Tortillas Extra', price: 20, icon: Icons.flatware),
     _ExtraOption(
       name: 'Refresco Vidrio 500ml',
       price: 20,
@@ -108,8 +105,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
   final Map<String, int> _extraCounts = {};
 
-  final TextEditingController _notesController =
-      TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
 
   String _selectedMarinade = _marinades.first.name;
   String _selectedCooking = _cookingOptions.first;
@@ -118,18 +114,18 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
   int get _extrasTotal => _extras.fold<int>(
     0,
-    (total, extra) =>
-        total + extra.price * (_extraCounts[extra.name] ?? 0),
+    (total, extra) => total + extra.price * (_extraCounts[extra.name] ?? 0),
   );
 
   num get _totalPrice {
+    return _baseUnitPrice * _quantity + _extrasTotal;
+  }
+
+  num get _baseUnitPrice {
     final marinadePrice = _marinades
         .firstWhere((option) => option.name == _selectedMarinade)
         .extraPrice;
-
-    return (widget.dish.price + marinadePrice) *
-            _quantity +
-        _extrasTotal;
+    return widget.dish.price + marinadePrice;
   }
 
   @override
@@ -144,13 +140,17 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
     if (_validando) return;
     setState(() => _validando = true);
     try {
-      final actual = await MenuService.obtenerProductoPorId(widget.dish.idProducto);
+      final actual = await MenuService.obtenerProductoPorId(
+        widget.dish.idProducto,
+      );
       final categorias = await MenuService.obtenerCategorias();
       if (!categorias.any((c) => c.idCategoria == actual.idCategoria)) {
         throw Exception('La categoría ya no está disponible.');
       }
       if (actual.price != widget.dish.price) {
-        throw Exception('El precio cambió. Regresa al catálogo y selecciona nuevamente.');
+        throw Exception(
+          'El precio cambió. Regresa al catálogo y selecciona nuevamente.',
+        );
       }
     } catch (error) {
       if (mounted) _showMessage(error.toString());
@@ -168,14 +168,14 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
         extras: Map.unmodifiable(_extraCounts),
         notes: _notesController.text.trim(),
         totalPrice: _totalPrice,
+        baseUnitPrice: _baseUnitPrice,
       ),
     );
   }
 
   void _changeExtra(_ExtraOption extra, int change) {
     setState(() {
-      final nextCount =
-          (_extraCounts[extra.name] ?? 0) + change;
+      final nextCount = (_extraCounts[extra.name] ?? 0) + change;
 
       if (nextCount <= 0) {
         _extraCounts.remove(extra.name);
@@ -191,7 +191,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
       backgroundColor: _background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -216,19 +216,13 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
               const SizedBox(height: 18),
 
-              _buildSectionTitle(
-                '2. Término de Cocción',
-                tag: 'A tu gusto',
-              ),
+              _buildSectionTitle('2. Término de Cocción', tag: 'A tu gusto'),
 
               const Padding(
                 padding: EdgeInsets.only(top: 4, bottom: 8),
                 child: Text(
                   'Tú decides el término de cocción de tu orden.',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 11,
-                  ),
+                  style: TextStyle(color: _muted, fontSize: 13),
                 ),
               ),
 
@@ -238,9 +232,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                       (option) => Expanded(
                         child: Padding(
                           padding: EdgeInsets.only(
-                            right: option == _cookingOptions.first
-                                ? 8
-                                : 0,
+                            right: option == _cookingOptions.first ? 8 : 0,
                           ),
                           child: _buildCookingOption(option),
                         ),
@@ -260,10 +252,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                 padding: EdgeInsets.only(top: 4, bottom: 8),
                 child: Text(
                   'Completa tu mesa con porciones adicionales.',
-                  style: TextStyle(
-                    color: _muted,
-                    fontSize: 11,
-                  ),
+                  style: TextStyle(color: _muted, fontSize: 13),
                 ),
               ),
 
@@ -284,10 +273,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
               const Text(
                 '¿Alguna especificación sobre empaque o salsas?',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 10,
-                ),
+                style: TextStyle(color: _muted, fontSize: 13),
               ),
 
               const SizedBox(height: 8),
@@ -296,11 +282,10 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                 controller: _notesController,
                 maxLines: 2,
                 decoration: InputDecoration(
-                  hintText:
-                      'Ej. Salsa aparte, bien sellado el empaque...',
+                  hintText: 'Ej. Salsa aparte, bien sellado el empaque...',
                   hintStyle: const TextStyle(
                     color: Color(0xFFA48F86),
-                    fontSize: 11,
+                    fontSize: 13,
                   ),
                   filled: true,
                   fillColor: Colors.white,
@@ -322,10 +307,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildOrderBar(),
-            AppBottomNavigation(
-              currentIndex: 1,
-              onTap: widget.onNavigateToTab,
-            ),
+            AppBottomNavigation(currentIndex: 0, onTap: widget.onNavigateToTab),
           ],
         ),
       ),
@@ -339,21 +321,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
           icon: Icons.arrow_back,
           onPressed: () => Navigator.pop(context),
         ),
-
-        const Spacer(),
-
-        _circleButton(
-          icon: Icons.share_outlined,
-          onPressed: () =>
-              _showMessage('Compartir estará disponible pronto.'),
-        ),
-
-        const SizedBox(width: 8),
-
-        _circleButton(
-          icon: Icons.favorite_border,
-          onPressed: () =>
-              _showMessage('Guardaremos tus favoritos pronto.'),
+        const SizedBox(width: 12),
+        const Text(
+          'PERSONALIZA TU ORDEN',
+          style: TextStyle(
+            color: _muted,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            letterSpacing: .5,
+          ),
         ),
       ],
     );
@@ -368,15 +344,8 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
       shape: const CircleBorder(),
       child: IconButton(
         onPressed: onPressed,
-        icon: Icon(
-          icon,
-          size: 18,
-          color: _text,
-        ),
-        constraints: const BoxConstraints.tightFor(
-          width: 36,
-          height: 36,
-        ),
+        icon: Icon(icon, size: 18, color: _text),
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
         padding: EdgeInsets.zero,
       ),
     );
@@ -386,7 +355,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
     final isChicken = widget.dish.category == 'Pollos Asados';
 
     return Container(
-      height: 202,
+      height: 176,
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
@@ -394,16 +363,8 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isChicken
-              ? const [
-                  Color(0xFFDAA56F),
-                  Color(0xFF633722),
-                  Color(0xFF271C19),
-                ]
-              : const [
-                  Color(0xFF88634F),
-                  Color(0xFF482B21),
-                  Color(0xFF211916),
-                ],
+              ? const [Color(0xFFDAA56F), Color(0xFF633722), Color(0xFF271C19)]
+              : const [Color(0xFF88634F), Color(0xFF482B21), Color(0xFF211916)],
         ),
       ),
       child: Stack(
@@ -428,10 +389,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
           Positioned(
             left: 10,
             bottom: 10,
-            child: _heroLabel(
-              Icons.star,
-              '#ToqueDeLaCasa',
-            ),
+            child: _heroLabel(Icons.star, '#ToqueDeLaCasa'),
           ),
         ],
       ),
@@ -440,10 +398,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
   Widget _heroLabel(IconData icon, String label) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(6),
@@ -451,11 +406,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            color: _red,
-            size: 11,
-          ),
+          Icon(icon, color: _red, size: 11),
 
           const SizedBox(width: 4),
 
@@ -463,7 +414,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             label,
             style: const TextStyle(
               color: _text,
-              fontSize: 9,
+              fontSize: 12,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -480,10 +431,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
           children: [
             if (widget.dish.name == 'Pollo Doble')
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 7,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFE0A1),
                   borderRadius: BorderRadius.circular(12),
@@ -492,29 +440,11 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                   'Más Pedido',
                   style: TextStyle(
                     color: _text,
-                    fontSize: 9,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-
-            const SizedBox(width: 8),
-
-            const Icon(
-              Icons.access_time,
-              size: 12,
-              color: _muted,
-            ),
-
-            const SizedBox(width: 3),
-
-            const Text(
-              '15 - 20 min',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 10,
-              ),
-            ),
 
             const Spacer(),
 
@@ -522,20 +452,14 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
               '\$${widget.dish.price.toStringAsFixed(2)}',
               style: const TextStyle(
                 color: _red,
-                fontSize: 18,
+                fontSize: 20,
                 fontWeight: FontWeight.w900,
               ),
             ),
 
             const SizedBox(width: 3),
 
-            const Text(
-              'MXN',
-              style: TextStyle(
-                color: _text,
-                fontSize: 8,
-              ),
-            ),
+            const Text('MXN', style: TextStyle(color: _text, fontSize: 12)),
           ],
         ),
 
@@ -545,7 +469,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
           widget.dish.name,
           style: const TextStyle(
             color: _text,
-            fontSize: 21,
+            fontSize: 24,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -554,11 +478,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
         Text(
           widget.dish.description,
-          style: const TextStyle(
-            color: _muted,
-            fontSize: 11,
-            height: 1.4,
-          ),
+          style: const TextStyle(color: _muted, fontSize: 14, height: 1.4),
+        ),
+        const SizedBox(height: 6),
+        const Row(
+          children: [
+            Icon(Icons.access_time, size: 15, color: _muted),
+            SizedBox(width: 4),
+            Text('15 - 20 min', style: TextStyle(color: _muted, fontSize: 12)),
+          ],
         ),
       ],
     );
@@ -566,31 +494,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
   Widget _buildIncludesCard() {
     const items = [
-      (
-        Icons.soup_kitchen_outlined,
-        'Frijoles Charros',
-        'Caseros calientes',
-      ),
-      (
-        Icons.rice_bowl_outlined,
-        'Arroz Rojo',
-        'Tradicional',
-      ),
-      (
-        Icons.local_dining_outlined,
-        'Salsa Tatemada',
-        'Al carbón artesanal',
-      ),
-      (
-        Icons.flatware,
-        'Tortillas (Trad.)',
-        'Recién hechas',
-      ),
+      (Icons.soup_kitchen_outlined, 'Frijoles Charros', 'Caseros calientes'),
+      (Icons.rice_bowl_outlined, 'Arroz Rojo', 'Tradicional'),
+      (Icons.local_dining_outlined, 'Salsa Tatemada', 'Al carbón artesanal'),
+      (Icons.flatware, 'Tortillas (Trad.)', 'Recién hechas'),
     ];
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: _surface,
         borderRadius: BorderRadius.circular(14),
@@ -600,20 +512,18 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
         children: [
           const Row(
             children: [
-              Icon(
-                Icons.lunch_dining,
-                color: Color(0xFFFF9C2D),
-                size: 18,
-              ),
+              Icon(Icons.lunch_dining, color: Color(0xFFFF9C2D), size: 18),
 
               SizedBox(width: 6),
 
-              Text(
-                '¿Qué incluye tu orden?',
-                style: TextStyle(
-                  color: _text,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+              Expanded(
+                child: Text(
+                  '¿Qué incluye tu orden?',
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
@@ -625,10 +535,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             padding: EdgeInsets.only(left: 24),
             child: Text(
               'Sin costo adicional • Receta Duke’s',
-              style: TextStyle(
-                color: _muted,
-                fontSize: 9,
-              ),
+              style: TextStyle(color: _muted, fontSize: 12),
             ),
           ),
 
@@ -638,15 +545,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 6,
-            mainAxisSpacing: 6,
-            childAspectRatio: 2.8,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            childAspectRatio: 2.0,
             children: items
                 .map(
                   (item) => Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 5,
+                      horizontal: 8,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -654,20 +561,14 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          item.$1,
-                          size: 15,
-                          color: _red,
-                        ),
+                        Icon(item.$1, size: 17, color: _red),
 
                         const SizedBox(width: 5),
 
                         Expanded(
                           child: Column(
-                            crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                            mainAxisAlignment:
-                                MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
                                 item.$2,
@@ -675,7 +576,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: _text,
-                                  fontSize: 9,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -686,7 +587,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: _muted,
-                                  fontSize: 8,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
@@ -705,21 +606,14 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             widget.dish.category == 'Pollos Asados'
                 ? 'Todas nuestras órdenes de pollo incluyen guarniciones completas.'
                 : 'Tu orden incluye guarniciones completas.',
-            style: const TextStyle(
-              color: _muted,
-              fontSize: 9,
-            ),
+            style: const TextStyle(color: _muted, fontSize: 13),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSectionTitle(
-    String title, {
-    String? tag,
-    String? trailing,
-  }) {
+  Widget _buildSectionTitle(String title, {String? tag, String? trailing}) {
     return Row(
       children: [
         Expanded(
@@ -727,7 +621,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             title,
             style: const TextStyle(
               color: _text,
-              fontSize: 13,
+              fontSize: 16,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -735,10 +629,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
         if (tag != null)
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 6,
-              vertical: 3,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             decoration: BoxDecoration(
               color: const Color(0xFFF1DED3),
               borderRadius: BorderRadius.circular(8),
@@ -747,7 +638,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
               tag,
               style: const TextStyle(
                 color: _red,
-                fontSize: 8,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -760,7 +651,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
             trailing,
             style: const TextStyle(
               color: _text,
-              fontSize: 8,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -778,24 +669,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          onTap: () => setState(
-            () => _selectedMarinade = option.name,
-          ),
+          onTap: () => setState(() => _selectedMarinade = option.name),
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            constraints: const BoxConstraints(
-              minHeight: 52,
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 9,
-              vertical: 7,
-            ),
+            constraints: const BoxConstraints(minHeight: 68),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: selected
-                    ? _red
-                    : const Color(0xFFF4EAE5),
+                color: selected ? _red : const Color(0xFFF4EAE5),
               ),
             ),
             child: Row(
@@ -804,9 +686,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                   selected
                       ? Icons.radio_button_checked
                       : Icons.radio_button_unchecked,
-                  color: selected
-                      ? _red
-                      : const Color(0xFFAA9B95),
+                  color: selected ? _red : const Color(0xFFAA9B95),
                   size: 18,
                 ),
 
@@ -814,16 +694,14 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
                 Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
-                    mainAxisAlignment:
-                        MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         option.name,
                         style: const TextStyle(
                           color: _text,
-                          fontSize: 10,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -832,10 +710,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                         option.description,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _muted,
-                          fontSize: 8,
-                        ),
+                        style: const TextStyle(color: _muted, fontSize: 12),
                       ),
                     ],
                   ),
@@ -848,10 +723,8 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                       ? 'Incluido'
                       : '+\$${option.extraPrice} MXN',
                   style: TextStyle(
-                    color: option.extraPrice == 0
-                        ? _muted
-                        : _red,
-                    fontSize: 8,
+                    color: option.extraPrice == 0 ? _muted : _red,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -870,19 +743,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
       color: Colors.white,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: () => setState(
-          () => _selectedCooking = option,
-        ),
+        onTap: () => setState(() => _selectedCooking = option),
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          height: 84,
-          padding: const EdgeInsets.all(9),
+          height: 108,
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected
-                  ? _red
-                  : const Color(0xFFF4EAE5),
+              color: selected ? _red : const Color(0xFFF4EAE5),
             ),
           ),
           child: Column(
@@ -895,7 +764,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                         ? Icons.outdoor_grill
                         : Icons.water_drop_outlined,
                     color: _red,
-                    size: 16,
+                    size: 18,
                   ),
 
                   const Spacer(),
@@ -904,10 +773,8 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                     selected
                         ? Icons.radio_button_checked
                         : Icons.radio_button_unchecked,
-                    color: selected
-                        ? _red
-                        : const Color(0xFFAA9B95),
-                    size: 15,
+                    color: selected ? _red : const Color(0xFFAA9B95),
+                    size: 18,
                   ),
                 ],
               ),
@@ -920,7 +787,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: _text,
-                  fontSize: 9,
+                  fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -929,10 +796,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                 option == _cookingOptions.first
                     ? 'Piel bien tostada'
                     : 'Cocción estándar',
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 8,
-                ),
+                style: const TextStyle(color: _muted, fontSize: 12),
               ),
             ],
           ),
@@ -946,10 +810,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -957,17 +818,13 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
       child: Row(
         children: [
           Container(
-            width: 32,
-            height: 32,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: _surface,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(
-              extra.icon,
-              color: _red,
-              size: 17,
-            ),
+            child: Icon(extra.icon, color: _red, size: 20),
           ),
 
           const SizedBox(width: 8),
@@ -980,17 +837,14 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                   extra.name,
                   style: const TextStyle(
                     color: _text,
-                    fontSize: 10,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
 
                 Text(
                   '+\$${extra.price} MXN',
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 8,
-                  ),
+                  style: const TextStyle(color: _muted, fontSize: 12),
                 ),
               ],
             ),
@@ -1010,7 +864,7 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: _text,
-                  fontSize: 11,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1033,15 +887,12 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
     required VoidCallback onPressed,
   }) {
     return SizedBox(
-      width: 30,
-      height: 30,
+      width: 36,
+      height: 36,
       child: IconButton(
         key: key,
         onPressed: onPressed,
-        icon: Icon(
-          icon,
-          size: 15,
-        ),
+        icon: Icon(icon, size: 18),
         color: _red,
         style: IconButton.styleFrom(
           backgroundColor: _surface,
@@ -1053,19 +904,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
   Widget _buildOrderBar() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: const BoxDecoration(
         color: _background,
-        border: Border(
-          top: BorderSide(
-            color: Color(0xFFEFE3DD),
-          ),
-        ),
+        border: Border(top: BorderSide(color: Color(0xFFEFE3DD))),
       ),
       child: Row(
         children: [
           Container(
-            height: 40,
+            height: 46,
             decoration: BoxDecoration(
               color: _surface,
               borderRadius: BorderRadius.circular(10),
@@ -1076,13 +923,8 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                   onPressed: _quantity > 1
                       ? () => setState(() => _quantity--)
                       : null,
-                  icon: const Icon(
-                    Icons.remove,
-                    size: 16,
-                  ),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 32,
-                  ),
+                  icon: const Icon(Icons.remove, size: 16),
+                  constraints: const BoxConstraints.tightFor(width: 36),
                   padding: EdgeInsets.zero,
                 ),
 
@@ -1090,22 +932,15 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
                   '$_quantity',
                   style: const TextStyle(
                     color: _text,
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
 
                 IconButton(
-                  onPressed: () => setState(
-                    () => _quantity++,
-                  ),
-                  icon: const Icon(
-                    Icons.add,
-                    size: 16,
-                  ),
-                  constraints: const BoxConstraints.tightFor(
-                    width: 32,
-                  ),
+                  onPressed: () => setState(() => _quantity++),
+                  icon: const Icon(Icons.add, size: 16),
+                  constraints: const BoxConstraints.tightFor(width: 32),
                   padding: EdgeInsets.zero,
                 ),
               ],
@@ -1116,30 +951,25 @@ class _DishDetailScreenState extends State<DishDetailScreen> {
 
           Expanded(
             child: SizedBox(
-              height: 40,
+              height: 46,
               child: ElevatedButton.icon(
                 onPressed: _validando || !widget.dish.activo ? null : _addOrder,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _red,
                   foregroundColor: Colors.white,
                   elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                icon: const Icon(
-                  Icons.shopping_bag_outlined,
-                  size: 15,
-                ),
+                icon: const Icon(Icons.shopping_bag_outlined, size: 15),
                 label: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     'Agregar orden por \$${_totalPrice.toStringAsFixed(2)} MXN',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: FontWeight.w800,
                     ),
                   ),

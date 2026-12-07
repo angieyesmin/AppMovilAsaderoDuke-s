@@ -16,9 +16,12 @@ export const obtenerCategorias = async (
                 id_categoria,
                 nombre,
                 descripcion,
-                estado
+                CASE
+                    WHEN estado THEN 'Activo'
+                    ELSE 'Inactivo'
+                END AS estado
              FROM public.categorias
-             WHERE estado = 'Activo'
+             WHERE estado = TRUE
              ORDER BY id_categoria`
         );
 

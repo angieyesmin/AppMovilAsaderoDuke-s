@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import 'widgets/nosotros_components.dart';
 import '../../config/routes.dart';
+import '../../widgets/app_brand_widgets.dart';
 import '../../widgets/app_bottom_navigation.dart';
+
 class NosotrosScreen extends StatelessWidget {
   const NosotrosScreen({super.key});
   static const _phone = '9983244530';
@@ -28,17 +31,18 @@ class NosotrosScreen extends StatelessWidget {
       );
     }
   }
+
   void _navigateToTab(BuildContext context, int index) {
     final route = switch (index) {
-      0 => AppRoutes.home,
-      1 => AppRoutes.menu,
-      2 => AppRoutes.nosotros,
+      0 => AppRoutes.menu,
+      1 => AppRoutes.nosotros,
       _ => null,
     };
-    if (route != null && index != 2) {
+    if (route != null && index != 1) {
       Navigator.pushReplacementNamed(context, route);
     }
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -76,11 +80,12 @@ class NosotrosScreen extends StatelessWidget {
         ),
       ),
       bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 2,
+        currentIndex: 1,
         onTap: (index) => _navigateToTab(context, index),
       ),
     );
   }
+
   Widget _buildHeader(BuildContext context) {
     return Container(
       height: 58,
@@ -91,20 +96,7 @@ class NosotrosScreen extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(7),
-            child: Image.asset(
-              'assets/logo.png',
-              width: 42,
-              height: 34,
-              fit: BoxFit.cover,
-              errorBuilder: (_, error, stackTrace) => const Icon(
-                Icons.local_fire_department_rounded,
-                color: _red,
-                size: 28,
-              ),
-            ),
-          ),
+          const AppBrandLogo(),
           const SizedBox(width: 10),
           const Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -132,16 +124,12 @@ class NosotrosScreen extends StatelessWidget {
             ],
           ),
           const Spacer(),
-          IconButton(
-            tooltip: 'Llamar al asadero',
-            onPressed: () =>
-                _openLink(context, Uri(scheme: 'tel', path: '+52$_phone')),
-            icon: const Icon(Icons.person_outline, color: _red),
-          ),
+          AppProfileButton(onPressed: () => openUserProfile(context)),
         ],
       ),
     );
   }
+
   Widget _buildHero() {
     return Column(
       children: [
@@ -181,6 +169,7 @@ class NosotrosScreen extends StatelessWidget {
       ],
     );
   }
+
   Widget _buildStoryCard() {
     return NosotrosSectionCard(
       child: Column(
@@ -257,6 +246,7 @@ class NosotrosScreen extends StatelessWidget {
       ),
     );
   }
+
   Widget _buildFireBanner(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(17),
@@ -329,6 +319,7 @@ class NosotrosScreen extends StatelessWidget {
       ),
     );
   }
+
   static final Uri _mapsUri = Uri.https('www.google.com', '/maps/search/', {
     'api': '1',
     'query': _address,
@@ -411,6 +402,7 @@ class NosotrosScreen extends StatelessWidget {
       ),
     );
   }
+
   Widget _buildMarinadesCard(BuildContext context) {
     return NosotrosSectionCard(
       color: const Color(0xFFFCF1E9),
@@ -476,6 +468,7 @@ class NosotrosScreen extends StatelessWidget {
       ),
     );
   }
+
   Widget _buildSocialCard(BuildContext context) {
     return NosotrosSectionCard(
       child: Column(
@@ -535,6 +528,7 @@ class NosotrosScreen extends StatelessWidget {
       ),
     );
   }
+
   Widget _buildFooter() {
     return const Column(
       children: [

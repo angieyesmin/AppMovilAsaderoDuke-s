@@ -13,17 +13,34 @@ exports.pool = new pg_1.Pool({
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000
 });
-// Comprobar errores de conexión
+// COMPROBAR ERRORES DE CONEXIÓN
 exports.pool.on("error", (error) => {
     console.error("Error inesperado en PostgreSQL:", error);
 });
-// Probar conexión
+// PROBAR CONEXIÓN
 const probarConexion = async () => {
     try {
-        const resultado = await exports.pool.query("SELECT NOW()");
+        const resultado = await exports.pool.query(`
+            SELECT
+                NOW() AS fecha,
+                current_database() AS base_datos,
+                current_schema() AS esquema,
+                current_user AS usuario,
+                to_regclass('public.usuarios') AS tabla_usuarios
+        `);
+        const datos = resultado.rows[0];
         console.log("==================================");
         console.log(" CONEXIÓN A POSTGRESQL EXITOSA");
-        console.log(" Fecha:", resultado.rows[0].now);
+        console.log(" Base de datos:", datos.base_datos);
+        console.log(" Esquema:", datos.esquema);
+        console.log(" Usuario:", datos.usuario);
+        console.log(" Fecha:", datos.fecha);
+        if (datos.tabla_usuarios) {
+            console.log(" Tabla usuarios: EXISTE");
+        }
+        else {
+            console.error(" Tabla usuarios: NO EXISTE");
+        }
         console.log("==================================");
     }
     catch (error) {

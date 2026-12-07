@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:app_asadero_dukes/config/routes.dart';
+import 'package:app_asadero_dukes/models/menu_item.dart';
+import 'package:app_asadero_dukes/services/menu_service.dart';
+import 'package:app_asadero_dukes/widgets/app_brand_widgets.dart';
 import 'package:app_asadero_dukes/widgets/app_bottom_navigation.dart';
 import 'package:app_asadero_dukes/widgets/cart_bottom_sheet.dart';
+import 'package:app_asadero_dukes/widgets/menu_product_card.dart';
+
+import 'checkout_screen.dart';
+import 'dish_detail_screen.dart';
+
 class GuarnicionesExtrasScreen extends StatefulWidget {
   const GuarnicionesExtrasScreen({super.key});
   @override
   State<GuarnicionesExtrasScreen> createState() =>
       _GuarnicionesExtrasScreenState();
 }
+
 class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
   static const Color _background = Color(0xFFFFF8F5);
   static const Color _red = Color(0xFF9F1D0B);
@@ -16,6 +25,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
   static const List<_SideDish> _sideDishes = [
     _SideDish(
       name: 'Frijoles Charros / Refritos',
+      productName: 'Frijoles Charros / Refritos',
       description: 'Receta tradicional cocida a fuego lento con sazón de leña. Elige entre charros o refritos.',
       price: 50,
       portion: '1/2 Litro',
@@ -25,6 +35,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
     ),
     _SideDish(
       name: 'Arroz Rojo Estilo Mexicano',
+      productName: 'Arroz Rojo Estilo Mexicano',
       description: 'Arroz sazonado con jitomate asado, verduras y un toque especial de la casa.',
       price: 40,
       portion: '1/2 Litro',
@@ -34,6 +45,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
     ),
     _SideDish(
       name: 'Tortillas de Maíz Calientitas',
+      productName: 'Tortillas de Maiz Calientitas',
       description: 'Recién salidas del comal, envueltas en papel térmico para mantenerlas calientitas.',
       price: 20,
       portion: '1/2 Kg',
@@ -58,18 +70,49 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
   String _selectedSalsa = 'Roja Tatemada';
   String _selectedMarinade = _marinades.first;
   final List<_CartEntry> _cart = [];
+  bool _confirmando = false;
   int get _cartCount => _cart.fold(0, (total, item) => total + item.quantity);
-  int get _cartTotal =>
-      _cart.fold(0, (total, item) => total + item.price * item.quantity);
   List<_SideDish> get _visibleDishes {
     if (_selectedFilter == 'Todos') return _sideDishes;
     return _sideDishes
         .where((dish) => dish.category == _selectedFilter)
         .toList();
   }
-  void _addToCart(String name, int price) {
+
+  void _addToCart(
+    String name,
+    int price, {
+    required String productName,
+    String notes = '',
+  }) {
     setState(() {
-      _cart.add(_CartEntry(name: name, price: price, quantity: 1));
+      final index = _cart.indexWhere(
+        (item) =>
+            item.name == name &&
+            item.price == price &&
+            item.productName == productName &&
+            item.notes == notes,
+      );
+      if (index == -1) {
+        _cart.add(
+          _CartEntry(
+            name: name,
+            productName: productName,
+            notes: notes,
+            price: price,
+            quantity: 1,
+          ),
+        );
+      } else {
+        final item = _cart[index];
+        _cart[index] = _CartEntry(
+          name: item.name,
+          productName: item.productName,
+          notes: item.notes,
+          price: item.price,
+          quantity: item.quantity + 1,
+        );
+      }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -79,6 +122,25 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ),
     );
   }
+
+  void _removeOneFromCart(int index) {
+    if (index < 0 || index >= _cart.length) return;
+    setState(() {
+      final item = _cart[index];
+      if (item.quantity <= 1) {
+        _cart.removeAt(index);
+      } else {
+        _cart[index] = _CartEntry(
+          name: item.name,
+          productName: item.productName,
+          notes: item.notes,
+          price: item.price,
+          quantity: item.quantity - 1,
+        );
+      }
+    });
+  }
+
   void _showCart() {
     if (_cart.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -92,30 +154,106 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
     }
     showCartBottomSheet(
       context: context,
-      itemCount: _cartCount,
+      onDecrease: _removeOneFromCart,
       items: _cart
           .map(
             (item) => CartSheetItem(
               name: item.name,
               quantity: item.quantity,
               totalPrice: item.price * item.quantity,
+              details: item.notes.isEmpty
+                  ? const []
+                  : [
+                      CartSheetDetail(
+                        icon: Icons.notes_outlined,
+                        label: 'Nota',
+                        value: item.notes,
+                      ),
+                    ],
             ),
           )
           .toList(),
-      subtotal: _cartTotal,
-      total: _cartTotal,
-      statusLabel: 'A TU GUSTO 🥣',
+      onConfirm: _checkout,
     );
   }
+
+  Future<void> _checkout() async {
+    if (_confirmando || _cart.isEmpty) return;
+    setState(() => _confirmando = true);
+
+    try {
+      final products = await MenuService.obtenerProductos();
+      final orders = <CustomizedDishOrder>[];
+
+      for (final item in _cart) {
+        MenuItem? product;
+        for (final candidate in products) {
+          if (candidate.name == item.productName &&
+              candidate.category == 'Guarniciones y Extras') {
+            product = candidate;
+            break;
+          }
+        }
+
+        if (product == null || !product.activo) {
+          throw Exception(
+            '${item.name} ya no está disponible. Actualiza el menú.',
+          );
+        }
+        if (product.price != item.price) {
+          throw Exception(
+            'El precio de ${item.name} cambió. Actualiza el menú.',
+          );
+        }
+
+        orders.add(
+          CustomizedDishOrder(
+            dish: product,
+            quantity: item.quantity,
+            marinade: '',
+            cooking: '',
+            extras: const <String, int>{},
+            notes: item.notes,
+            totalPrice: product.price * item.quantity,
+          ),
+        );
+      }
+
+      if (!mounted || orders.isEmpty) return;
+      final confirmed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => CheckoutScreen(orders: orders)),
+      );
+      if (mounted && confirmed == true) {
+        setState(_cart.clear);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('¡Tu pedido se registró correctamente!'),
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(error.toString().replaceFirst('Exception: ', '')),
+            backgroundColor: _red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _confirmando = false);
+    }
+  }
+
   void _navigateToTab(int index) {
     final route = switch (index) {
-      0 => AppRoutes.home,
-      1 => AppRoutes.menu,
-      2 => AppRoutes.nosotros,
+      0 => AppRoutes.menu,
+      1 => AppRoutes.nosotros,
       _ => null,
     };
     if (route != null) Navigator.pushReplacementNamed(context, route);
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -147,11 +285,12 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
         ),
       ),
       bottomNavigationBar: AppBottomNavigation(
-        currentIndex: 1,
+        currentIndex: 0,
         onTap: _navigateToTab,
       ),
     );
   }
+
   List<Widget> _buildProductSections() {
     final sections = <Widget>[];
     for (var index = 0; index < _visibleDishes.length; index++) {
@@ -161,7 +300,11 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
           padding: const EdgeInsets.only(bottom: 14),
           child: _DishCard(
             dish: dish,
-            onAdd: () => _addToCart(dish.name, dish.price),
+            onAdd: () => _addToCart(
+              dish.name,
+              dish.price,
+              productName: dish.productName,
+            ),
           ),
         ),
       );
@@ -184,24 +327,11 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
     }
     return sections;
   }
+
   Widget _buildBrandBar() {
     return Row(
       children: [
-        SizedBox(
-          height: 38,
-          width: 38,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Image.asset(
-              'assets/logo.png',
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => const CircleAvatar(
-                backgroundColor: _red,
-                child: Icon(Icons.local_fire_department, color: Colors.white),
-              ),
-            ),
-          ),
-        ),
+        const AppBrandLogo(),
         const SizedBox(width: 9),
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,14 +363,11 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
           size: 22,
         ),
         const SizedBox(width: 16),
-        const CircleAvatar(
-          radius: 17,
-          backgroundColor: _red,
-          child: Icon(Icons.person, color: Colors.white, size: 18),
-        ),
+        AppProfileButton(onPressed: () => openUserProfile(context)),
       ],
     );
   }
+
   Widget _buildTitleBar() {
     return Row(
       children: [
@@ -320,6 +447,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ],
     );
   }
+
   Widget _buildWelcomeCard() {
     return Container(
       padding: const EdgeInsets.all(15),
@@ -369,6 +497,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ),
     );
   }
+
   Widget _buildFilters() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -398,6 +527,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ),
     );
   }
+
   Widget _buildSalsaCard() {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -470,12 +600,17 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
             onPressed: () => _addToCart(
               'Salsa Tatemada ${_selectedSalsa.toLowerCase()}',
               40,
+              productName: _selectedSalsa == 'Verde Asada'
+                  ? 'Salsa Tatemada verde asada'
+                  : 'Salsa Tatemada',
+              notes: 'Sabor: $_selectedSalsa',
             ),
           ),
         ],
       ),
     );
   }
+
   Widget _salsaChoice(String name, String emoji) {
     final selected = _selectedSalsa == name;
     return Expanded(
@@ -501,6 +636,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ),
     );
   }
+
   Widget _buildMarinadeCard() {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -582,12 +718,18 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
           _primaryButton(
             label: 'Añadir Marinado Elegido',
             icon: Icons.add,
-            onPressed: () => _addToCart('Marinado $_selectedMarinade', 10),
+            onPressed: () => _addToCart(
+              'Marinado $_selectedMarinade',
+              10,
+              productName: 'Marinado Extra',
+              notes: 'Marinado: $_selectedMarinade',
+            ),
           ),
         ],
       ),
     );
   }
+
   Widget _buildInfoCard() {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -613,6 +755,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ),
     );
   }
+
   Widget _primaryButton({
     required String label,
     required IconData icon,
@@ -637,6 +780,7 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
       ),
     );
   }
+
   static BoxDecoration get _cardDecoration => BoxDecoration(
     color: Colors.white,
     borderRadius: BorderRadius.circular(15),
@@ -645,96 +789,28 @@ class _GuarnicionesExtrasScreenState extends State<GuarnicionesExtrasScreen> {
     ],
   );
 }
+
 class _DishCard extends StatelessWidget {
   const _DishCard({required this.dish, required this.onAdd});
   final _SideDish dish;
   final VoidCallback onAdd;
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: _GuarnicionesExtrasScreenState._cardDecoration,
-      child: Row(
-        children: [
-          _FoodIllustration(
-            icon: dish.icon,
-            label: dish.portion,
-            color: const Color(0xFF9B694B),
-            imagePath: dish.imagePath,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  dish.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _GuarnicionesExtrasScreenState._text,
-                    fontSize: 15,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  dish.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _GuarnicionesExtrasScreenState._muted,
-                    fontSize: 11,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '\$${dish.price} MXN',
-                        style: const TextStyle(
-                          color: _GuarnicionesExtrasScreenState._red,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      height: 32,
-                      child: ElevatedButton.icon(
-                        onPressed: onAdd,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _GuarnicionesExtrasScreenState._red,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                        ),
-                        icon: const Icon(Icons.add, size: 15),
-                        label: const Text(
-                          'Agregar',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
+    return MenuProductCard(
+      name: dish.name,
+      description: dish.description,
+      price: dish.price,
+      image: _FoodIllustration(
+        icon: dish.icon,
+        label: dish.portion,
+        color: const Color(0xFF9B694B),
+        imagePath: dish.imagePath,
       ),
+      onAdd: onAdd,
     );
   }
 }
+
 class _FoodIllustration extends StatelessWidget {
   const _FoodIllustration({
     required this.icon,
@@ -791,9 +867,11 @@ class _FoodIllustration extends StatelessWidget {
     );
   }
 }
+
 class _SideDish {
   const _SideDish({
     required this.name,
+    required this.productName,
     required this.description,
     required this.price,
     required this.portion,
@@ -802,6 +880,7 @@ class _SideDish {
     required this.imagePath,
   });
   final String name;
+  final String productName;
   final String description;
   final int price;
   final String portion;
@@ -809,13 +888,18 @@ class _SideDish {
   final IconData icon;
   final String imagePath;
 }
+
 class _CartEntry {
   const _CartEntry({
     required this.name,
+    required this.productName,
+    required this.notes,
     required this.price,
     required this.quantity,
   });
   final String name;
+  final String productName;
+  final String notes;
   final int price;
   final int quantity;
 }
